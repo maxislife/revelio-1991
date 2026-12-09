@@ -8,6 +8,8 @@ import {
 } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  ArrowDown,
+  ArrowUp,
   Award,
   BookOpen,
   Castle,
@@ -97,7 +99,7 @@ interface SixStageStele {
   title: string;
   subtitle: string;
   stage: number; // 0=未启程, 1=青铜, 2=白银, 3=黄金, 4=秘银, 5=贤者, 6=传奇
-  nextGoal: string;
+  stageGoals: [string, string, string, string, string, string]; // 对应 1~6 阶各自的挑战目标
 }
 
 /** 统一编辑对象（兼容普通任务/作业/支线 与 主线项目切片） */
@@ -290,7 +292,14 @@ const INITIAL_STELES: SixStageStele[] = [
     title: '苍穹引体',
     subtitle: '引体向上阶梯碑',
     stage: 0,
-    nextGoal: '死悬 60 秒 + 肩胛激活 10 次',
+    stageGoals: [
+      '死悬 60 秒 + 肩胛激活 10 次',
+      '离心慢放 5 次 × 3 组（每次下落 4 秒）',
+      '弹力带辅助标准引体向上 5 个',
+      '无辅助标准正手引体向上 1 个',
+      '无辅助连续标准引体向上 5 个',
+      '无辅助连续标准引体向上 10 个',
+    ],
   },
   {
     id: 'stele-pushup',
@@ -298,7 +307,14 @@ const INITIAL_STELES: SixStageStele[] = [
     title: '磐石之躯',
     subtitle: '俯卧撑阶梯碑',
     stage: 0,
-    nextGoal: '标准高位或跪姿俯卧撑 15 个',
+    stageGoals: [
+      '标准高位或跪姿俯卧撑 15 个',
+      '标准地面俯卧撑 5 个（核心绷紧不塌腰）',
+      '标准地面俯卧撑连续 12 个',
+      '标准地面俯卧撑连续 20 个',
+      '标准地面俯卧撑连续 30 个',
+      '单组 40 个标准俯卧撑或进阶爆发俯卧撑',
+    ],
   },
   {
     id: 'stele-skating',
@@ -306,7 +322,14 @@ const INITIAL_STELES: SixStageStele[] = [
     title: '冰面华尔兹',
     subtitle: '花样滑冰技术碑',
     stage: 0,
-    nextGoal: '学会前后 C 步与单脚滑行平衡',
+    stageGoals: [
+      '学会前后葫芦步（Swizzles）与安全跌倒起身',
+      '掌握前后 C 步与双足流畅蛇形滑行',
+      '完成稳定单脚滑行（左右脚各保持 3 秒以上）',
+      '流畅完成前压步（Forward Crossovers）绕圈',
+      '完成后压步与基础双足/单足旋转（Spin）',
+      '独立完成整套带跳跃与压步衔接的冰上组合',
+    ],
   },
   {
     id: 'stele-5k',
@@ -314,7 +337,14 @@ const INITIAL_STELES: SixStageStele[] = [
     title: '极速金色飞贼',
     subtitle: '5 公里 PB 碑',
     stage: 0,
-    nextGoal: '5 公里跑进 35 分钟',
+    stageGoals: [
+      '5 公里跑进 35 分钟',
+      '5 公里跑进 32 分钟',
+      '5 公里跑进 29 分钟',
+      '5 公里跑进 26 分钟',
+      '5 公里跑进 24 分钟',
+      '5 公里跑进 22 分钟',
+    ],
   },
   {
     id: 'stele-tri',
@@ -322,7 +352,14 @@ const INITIAL_STELES: SixStageStele[] = [
     title: '三栖御风者',
     subtitle: '铁人三项竞技碑',
     stage: 0,
-    nextGoal: '完成一次 Ironman 70.3',
+    stageGoals: [
+      '完成一次标铁（Olympic 51.5km）完赛',
+      '完成一次 Ironman 70.3（7 小时内完赛）',
+      'Ironman 70.3 刷新个人最佳（6 小时 30 分内）',
+      'Ironman 70.3 突破 6 小时大关',
+      '完成一次全马或超长距离骑跑联合拉练',
+      '冲击大铁 Ironman 140.6 终极徽章',
+    ],
   },
   {
     id: 'stele-lang',
@@ -330,7 +367,14 @@ const INITIAL_STELES: SixStageStele[] = [
     title: '罗塞塔魔文碑',
     subtitle: '七门语言累计碑',
     stage: 0,
-    nextGoal: '累计完成 30 个 15 分钟语言切片',
+    stageGoals: [
+      '累计完成 30 个 15 分钟语言切片',
+      '累计完成 80 个语言切片 · 完成延世韩语第一册',
+      '累计完成 150 个语言切片 · 粤语日常无障碍对话',
+      '累计完成 250 个语言切片 · 通过 TOPIK I 级考核',
+      '累计完成 400 个语言切片 · 掌握三门外语基础阅读',
+      '累计完成 600 个语言切片 · 七语石碑全线点亮',
+    ],
   },
   {
     id: 'stele-wellness',
@@ -338,7 +382,14 @@ const INITIAL_STELES: SixStageStele[] = [
     title: '不熄魔药坩埚',
     subtitle: '作息与护肤永不归零碑',
     stage: 0,
-    nextGoal: '累计完成 21 次晨晚护肤与规律作息',
+    stageGoals: [
+      '累计完成 21 次晨晚护肤与规律作息',
+      '累计完成 50 次早睡与极简护肤养护',
+      '累计完成 100 次睡前远离屏幕阅读仪式',
+      '累计完成 180 次全周期作息节律记录',
+      '累计完成 270 次身心养护不熄火打卡',
+      '累计完成 365 次年度魔药大师级养护',
+    ],
   },
   {
     id: 'stele-craft',
@@ -346,7 +397,14 @@ const INITIAL_STELES: SixStageStele[] = [
     title: '像素炼金术士',
     subtitle: 'MARD 拼豆与绘画手作碑',
     stage: 0,
-    nextGoal: '完成一幅自定义图纸拼豆或速写作品',
+    stageGoals: [
+      '完成一幅自定义图纸拼豆或速写作品',
+      '完成 3 幅高精度 2.6mm MARD 拼豆作品',
+      '完成原创体育 IP 角色三视图设定稿',
+      '累计完成 10 件绘画或手工独立作品',
+      '创作一套完整主题系列像素画与手账集',
+      '举办个人专属线上魔法手作作品展',
+    ],
   },
 ];
 
@@ -356,7 +414,7 @@ const STORY_MILESTONES = [
     title: '分院仪式',
     requiredPoints: 0,
     dateAndPlace: '1991年9月1日 · 大礼堂',
-    note: '来自麦格教授的信',
+    note: '来自斯普劳特院长的信',
   },
   {
     step: 2,
@@ -368,7 +426,7 @@ const STORY_MILESTONES = [
     step: 3,
     title: '首场魁地奇',
     requiredPoints: 800,
-    dateAndPlace: '11月 · 格兰芬多看台',
+    dateAndPlace: '11月 · 赫奇帕奇看台',
   },
   {
     step: 4,
@@ -416,7 +474,7 @@ export function App() {
   // 扩展 RPG 状态（初始全清零）
   const [projects, setProjects] = useState<MainProject[]>(() => {
     try {
-      const saved = localStorage.getItem('revelio_projects_v2');
+      const saved = localStorage.getItem('revelio_projects_v3');
       return saved ? JSON.parse(saved) : INITIAL_PROJECTS;
     } catch {
       return INITIAL_PROJECTS;
@@ -424,7 +482,7 @@ export function App() {
   });
   const [languageSteles, setLanguageSteles] = useState<LanguageStele[]>(() => {
     try {
-      const saved = localStorage.getItem('revelio_langs_v2');
+      const saved = localStorage.getItem('revelio_langs_v3');
       return saved ? JSON.parse(saved) : INITIAL_LANGUAGES;
     } catch {
       return INITIAL_LANGUAGES;
@@ -432,8 +490,26 @@ export function App() {
   });
   const [sixSteles, setSixSteles] = useState<SixStageStele[]>(() => {
     try {
-      const saved = localStorage.getItem('revelio_steles_v2');
-      return saved ? JSON.parse(saved) : INITIAL_STELES;
+      const saved = localStorage.getItem('revelio_steles_v3');
+      if (!saved) return INITIAL_STELES;
+      const parsed = JSON.parse(saved);
+      // 兼容旧缓存结构，确保每座碑都有完整的 6 阶数组
+      return Array.isArray(parsed)
+        ? parsed.map((item) => ({
+            ...item,
+            stageGoals:
+              Array.isArray(item.stageGoals) && item.stageGoals.length === 6
+                ? item.stageGoals
+                : [
+                    item.nextGoal || '青铜阶目标',
+                    '白银阶进阶目标',
+                    '黄金阶核心目标',
+                    '秘银阶突破目标',
+                    '贤者阶大师目标',
+                    '传奇阶终极目标',
+                  ],
+          }))
+        : INITIAL_STELES;
     } catch {
       return INITIAL_STELES;
     }
@@ -485,19 +561,36 @@ export function App() {
   // 统一编辑任务/切片弹窗状态（含状态回退为未完成 + 修改所有属性）
   const [editingTarget, setEditingTarget] = useState<EditingTarget | null>(null);
 
+  // 霍格莫德商店商品编辑弹窗状态
+  const [editingWish, setEditingWish] = useState<{
+    id: string;
+    title: string;
+    costGalleons: number;
+  } | null>(null);
+
+  // 成就碑林新建/编辑弹窗状态（支持完全自定义 6 个阶段的目标）
+  const [steleModal, setSteleModal] = useState<{
+    mode: 'create' | 'edit';
+    id?: string;
+    title: string;
+    subtitle: string;
+    pillar: LifePillar;
+    stageGoals: [string, string, string, string, string, string];
+  } | null>(null);
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const autoFinishingRef = useRef(false);
 
   useEffect(() => {
-    localStorage.setItem('revelio_projects_v2', JSON.stringify(projects));
+    localStorage.setItem('revelio_projects_v3', JSON.stringify(projects));
   }, [projects]);
 
   useEffect(() => {
-    localStorage.setItem('revelio_langs_v2', JSON.stringify(languageSteles));
+    localStorage.setItem('revelio_langs_v3', JSON.stringify(languageSteles));
   }, [languageSteles]);
 
   useEffect(() => {
-    localStorage.setItem('revelio_steles_v2', JSON.stringify(sixSteles));
+    localStorage.setItem('revelio_steles_v3', JSON.stringify(sixSteles));
   }, [sixSteles]);
 
   const showToast = useCallback((msg: string) => {
@@ -720,6 +813,28 @@ export function App() {
     triggerWaxSeal(targetSlice.title, reward, reward);
   };
 
+  /** 手动上下移动“教授的每日作业”顺序 */
+  const handleMoveHomeworkOrder = async (taskId: string, direction: 'up' | 'down') => {
+    const sorted = [...dailyHomeworkTasks].sort(
+      (a, b) => (a.scrollOrder ?? 0) - (b.scrollOrder ?? 0)
+    );
+    const idx = sorted.findIndex((t) => t.id === taskId);
+    if (idx === -1) return;
+    const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
+    if (swapIdx < 0 || swapIdx >= sorted.length) return;
+
+    const temp = sorted[idx];
+    sorted[idx] = sorted[swapIdx];
+    sorted[swapIdx] = temp;
+
+    await db.transaction('rw', db.tasks, async () => {
+      for (let i = 0; i < sorted.length; i++) {
+        await db.tasks.update(sorted[i].id, { scrollOrder: i + 1 });
+      }
+    });
+    await reloadAllData();
+  };
+
   /** 保存统一编辑弹窗的所有改动（修改所有属性 + 状态切换：未完成 / 今日已完成） */
   const handleSaveEditedTask = async (e: FormEvent) => {
     e.preventDefault();
@@ -737,7 +852,6 @@ export function App() {
         (l) => l.taskId === existingTask.id && l.dateKey === todayStr
       );
 
-      // 若用户把任务分类改成了“主线迷雾切片”，迁移到对应主线项目下
       if (editingTarget.sectionGroup === 'main_slice') {
         if (wasCompletedToday) {
           await revertTaskTodayCompletion(existingTask.id, todayStr);
@@ -773,7 +887,6 @@ export function App() {
         return;
       }
 
-      // 1. 更新普通任务的全部属性
       await db.tasks.update(existingTask.id, {
         title: editingTarget.title.trim(),
         pillar: editingTarget.pillar,
@@ -785,7 +898,6 @@ export function App() {
         archived: false,
       });
 
-      // 2. 处理完成状态切换（从已完成改回未完成，自动扣回加隆/XP并恢复后续迷雾锁定）
       if (wasCompletedToday && !editingTarget.isCompleted) {
         await revertTaskTodayCompletion(existingTask.id, todayStr);
         await reloadAllData();
@@ -809,7 +921,6 @@ export function App() {
       return;
     }
 
-    // 处理主线项目切片的属性修改与状态切换
     if (editingTarget.kind === 'project_slice' && editingTarget.projectId) {
       const targetProj = projects.find((p) => p.id === editingTarget.projectId);
       const targetSlice = targetProj?.slices.find((s) => s.id === editingTarget.id);
@@ -817,7 +928,6 @@ export function App() {
 
       const wasCompleted = targetSlice.completed;
 
-      // 若用户在编辑弹窗中把主线切片改为了“教授的每日作业”或“城堡奇遇支线”
       if (editingTarget.sectionGroup !== 'main_slice') {
         if (wasCompleted) {
           await revertTaskTodayCompletion(`proj-slice-${editingTarget.id}`, todayStr);
@@ -859,7 +969,6 @@ export function App() {
         return;
       }
 
-      // 保持在主线切片内，更新全部属性
       setProjects((prev) =>
         prev.map((p) =>
           p.id === editingTarget.projectId
@@ -882,7 +991,6 @@ export function App() {
         )
       );
 
-      // 若从已完成改回未完成，撤销对应日志与加隆/XP，后续切片自动重新进入迷雾锁定
       if (wasCompleted && !editingTarget.isCompleted) {
         const syntheticId = `proj-slice-${editingTarget.id}`;
         const matchingLogs = await db.logs
@@ -940,6 +1048,72 @@ export function App() {
     showToast('已删除该切片');
   };
 
+  /** 保存编辑后的霍格莫德商品 */
+  const handleSaveEditedWish = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!editingWish || !editingWish.title.trim()) return;
+    await db.wishes.update(editingWish.id, {
+      title: editingWish.title.trim(),
+      costGalleons: Math.max(1, Number(editingWish.costGalleons) || 10),
+    });
+    await reloadAllData();
+    setEditingWish(null);
+    showToast('霍格莫德心愿已更新');
+  };
+
+  /** 删除/下架霍格莫德商品 */
+  const handleDeleteWish = async (wishId: string) => {
+    await db.wishes.delete(wishId);
+    await reloadAllData();
+    setEditingWish(null);
+    showToast('已下架并删除该心愿');
+  };
+
+  /** 保存新建或编辑的自定义 6 阶成就石碑 */
+  const handleSaveSteleModal = (e: FormEvent) => {
+    e.preventDefault();
+    if (!steleModal || !steleModal.title.trim()) return;
+
+    const cleanedGoals: [string, string, string, string, string, string] = [
+      steleModal.stageGoals[0].trim() || '青铜阶目标',
+      steleModal.stageGoals[1].trim() || '白银阶目标',
+      steleModal.stageGoals[2].trim() || '黄金阶目标',
+      steleModal.stageGoals[3].trim() || '秘银阶目标',
+      steleModal.stageGoals[4].trim() || '贤者阶目标',
+      steleModal.stageGoals[5].trim() || '传奇阶目标',
+    ];
+
+    if (steleModal.mode === 'create') {
+      const created: SixStageStele = {
+        id: generateId('stele'),
+        pillar: steleModal.pillar,
+        title: steleModal.title.trim(),
+        subtitle: steleModal.subtitle.trim() || '自定义六阶成就碑',
+        stage: 0,
+        stageGoals: cleanedGoals,
+      };
+      setSixSteles((prev) => [...prev, created]);
+      setSteleModal(null);
+      showToast(`已创建自定义成就碑「${created.title}」`);
+    } else if (steleModal.mode === 'edit' && steleModal.id) {
+      setSixSteles((prev) =>
+        prev.map((s) =>
+          s.id === steleModal.id
+            ? {
+                ...s,
+                title: steleModal.title.trim(),
+                subtitle: steleModal.subtitle.trim() || s.subtitle,
+                pillar: steleModal.pillar,
+                stageGoals: cleanedGoals,
+              }
+            : s
+        )
+      );
+      setSteleModal(null);
+      showToast('成就石碑各阶段目标已更新');
+    }
+  };
+
   /** 一键重置为全新一周目（所有经验、加隆、印章、记录全清零） */
   const handleResetAllProgressToZero = async () => {
     await db.transaction(
@@ -955,7 +1129,7 @@ export function App() {
     setLanguageSteles(INITIAL_LANGUAGES);
     setSixSteles(INITIAL_STELES);
     await reloadAllData();
-    showToast('已重置为 1991 级新生初始状态（全部归零）');
+    showToast('已重置为御幸 遥 · 一周目初始状态（全部归零）');
   };
 
   /** 「四分五裂」魔法拆解 */
@@ -1016,10 +1190,10 @@ export function App() {
     showToast('新切片已加入迷雾队列');
   };
 
-  /** 推进六阶成就碑林 */
+  /** 推进六阶成就碑林（自动推进到下一阶目标） */
   const handleAdvanceStele = async (steleId: string) => {
     const target = sixSteles.find((s) => s.id === steleId);
-    if (!target) return;
+    if (!target || target.stage >= 6) return;
     const nextStage = Math.min(6, target.stage + 1);
     setSixSteles((prev) =>
       prev.map((s) => (s.id === steleId ? { ...s, stage: nextStage } : s))
@@ -1096,6 +1270,10 @@ export function App() {
           );
         }
       } else {
+        const maxOrder = tasks.reduce(
+          (max, t) => Math.max(max, t.scrollOrder ?? 0),
+          0
+        );
         const newTask: TaskDefinition = {
           id: generateId('task'),
           title: formActionTitle.trim(),
@@ -1105,7 +1283,7 @@ export function App() {
           defaultDurationSec: minutes * 60,
           galleonReward: reward,
           isMainScrollSlice: true,
-          scrollOrder: tasks.length + 1,
+          scrollOrder: maxOrder + 1,
           isNonResetMilestone: formSectionGroup === 'daily_homework',
           milestoneStep: 7,
           archived: false,
@@ -1245,12 +1423,19 @@ export function App() {
     return list;
   }, [projects]);
 
+  // 按 scrollOrder 排序后的教授每日作业
   const dailyHomeworkTasks = useMemo(
-    () => tasks.filter((t) => !t.archived && t.subCategory !== 'side_quest'),
+    () =>
+      tasks
+        .filter((t) => !t.archived && t.subCategory !== 'side_quest')
+        .sort((a, b) => (a.scrollOrder ?? 0) - (b.scrollOrder ?? 0)),
     [tasks]
   );
   const sideQuestTasks = useMemo(
-    () => tasks.filter((t) => !t.archived && t.subCategory === 'side_quest'),
+    () =>
+      tasks
+        .filter((t) => !t.archived && t.subCategory === 'side_quest')
+        .sort((a, b) => (a.scrollOrder ?? 0) - (b.scrollOrder ?? 0)),
     [tasks]
   );
 
@@ -1319,19 +1504,19 @@ export function App() {
            ===================================================================== */}
         {bottomTab === 'today' && (
           <div className="space-y-4">
-            {/* 顶部新生名片 */}
+            {/* 顶部新生名片：御幸 遥 · 赫奇帕奇 */}
             <section className="rounded-2xl border border-slate-800/90 bg-[#131722]/95 p-4 shadow-xl">
               <div className="flex items-start justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-full border border-amber-500/40 bg-amber-950/30 font-serif text-base font-bold text-amber-300">
-                    格
+                  <div className="flex h-11 w-11 items-center justify-center rounded-full border border-yellow-500/40 bg-yellow-950/30 font-serif text-base font-bold text-yellow-300">
+                    赫
                   </div>
                   <div>
                     <div className="flex items-center gap-2">
                       <h1 className="font-serif text-lg font-bold tracking-wide text-stone-100">
-                        1991级新生
+                        御幸 遥
                       </h1>
-                      <span className="text-xs font-medium text-rose-400/90">格兰芬多</span>
+                      <span className="text-xs font-medium text-yellow-400/95">赫奇帕奇</span>
                     </div>
                     <p className="mt-0.5 text-xs text-slate-400">
                       初入羊皮纸者 · 第 {wizardLevel} 级巫师
@@ -1544,7 +1729,7 @@ export function App() {
               )}
             </section>
 
-            {/* 区块 B：教授的每日作业 */}
+            {/* 区块 B：教授的每日作业（支持上下挪动手动调整前后顺序） */}
             <section className="rounded-2xl border border-slate-800/90 bg-[#131722]/90 p-4">
               <div
                 onClick={() => setCollapseHomework(!collapseHomework)}
@@ -1556,7 +1741,7 @@ export function App() {
                   </span>
                   <div>
                     <h2 className="text-sm font-semibold text-stone-100">教授的每日作业</h2>
-                    <p className="text-[11px] text-slate-400">做习惯，不追求连续</p>
+                    <p className="text-[11px] text-slate-400">做习惯，不追求连续 · 可上下调整顺序</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 text-xs text-slate-400">
@@ -1571,7 +1756,7 @@ export function App() {
 
               {!collapseHomework && (
                 <div className="mt-3.5 space-y-2.5">
-                  {dailyHomeworkTasks.map((task) => {
+                  {dailyHomeworkTasks.map((task, idx) => {
                     const pCfg = PILLAR_CONFIG[task.pillar];
                     const doneToday = todayLogs.some((l) => l.taskId === task.id);
                     const nonResetStat = calculateNonResetStats(task, logs);
@@ -1609,7 +1794,6 @@ export function App() {
                         key={task.id}
                         className="relative overflow-hidden rounded-xl border border-slate-800 bg-[#181d2b] px-3.5 py-3"
                       >
-                        {/* 前置迷雾锁定遮罩（点击编辑按钮仍可修改解除锁定） */}
                         {isFogLocked && (
                           <div className="absolute inset-0 z-10 flex items-center justify-between bg-[#10131c]/85 px-3.5 backdrop-blur-[2px]">
                             <div className="flex items-center gap-2 text-xs text-slate-300">
@@ -1627,9 +1811,29 @@ export function App() {
                           </div>
                         )}
 
-                        <div className="flex items-center justify-between">
-                          <div className="flex flex-1 items-center gap-3 pr-2">
-                            {/* 未完成点圆圈直接打卡；已完成点圆圈或卡片打开编辑面板改回未完成 */}
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex flex-1 items-center gap-2.5 pr-1">
+                            {/* 上下移动顺序控制按钮 */}
+                            <div className="flex flex-col gap-0.5 text-slate-500">
+                              <button
+                                onClick={() => handleMoveHomeworkOrder(task.id, 'up')}
+                                disabled={idx === 0}
+                                title="上移"
+                                className="rounded p-0.5 hover:bg-slate-800 hover:text-amber-300 disabled:opacity-25"
+                              >
+                                <ArrowUp className="h-3 w-3" />
+                              </button>
+                              <button
+                                onClick={() => handleMoveHomeworkOrder(task.id, 'down')}
+                                disabled={idx === dailyHomeworkTasks.length - 1}
+                                title="下移"
+                                className="rounded p-0.5 hover:bg-slate-800 hover:text-amber-300 disabled:opacity-25"
+                              >
+                                <ArrowDown className="h-3 w-3" />
+                              </button>
+                            </div>
+
+                            {/* 左侧打卡状态圆圈 */}
                             <button
                               onClick={() => {
                                 if (doneToday) {
@@ -1685,10 +1889,10 @@ export function App() {
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-2">
+                          <div className="flex shrink-0 items-center gap-1.5">
                             <button
                               onClick={() => handleStartTaskFocus(task)}
-                              className="rounded-full border border-sky-500/40 bg-sky-950/50 px-3 py-1 text-xs font-medium text-sky-300 transition hover:bg-sky-900/70"
+                              className="rounded-full border border-sky-500/40 bg-sky-950/50 px-2.5 py-1 text-xs font-medium text-sky-300 transition hover:bg-sky-900/70"
                             >
                               专注 {inferredBlocks * 15}m
                             </button>
@@ -1914,7 +2118,6 @@ export function App() {
 
                       <p className="mt-3 text-xs text-slate-400">{proj.subtitle}</p>
 
-                      {/* 切片列表（点击任意一项均可编辑修改属性或将已完成改回未完成） */}
                       <div className="mt-3.5 space-y-2">
                         {proj.slices.map((sl, index) => {
                           const isCurrentRevealed =
@@ -2129,7 +2332,7 @@ export function App() {
         )}
 
         {/* =====================================================================
-            板块 3：城堡（剧情 / 有求必应屋 / 霍格莫德）
+            板块 3：城堡（剧情 / 有求必应屋 / 霍格莫德可编辑商店）
            ===================================================================== */}
         {bottomTab === 'castle' && (
           <div className="space-y-5">
@@ -2263,12 +2466,12 @@ export function App() {
                       <Mail className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
                       <div>
                         <h4 className="text-sm font-semibold text-stone-100">
-                          霍格沃茨入学通知 · 补发
+                          霍格沃茨入学通知 · 赫奇帕奇欢迎信
                         </h4>
                         <p className="mt-1 text-xs leading-relaxed text-slate-400">
                           {selectedOwlMail
-                            ? '麦格教授 · 亲爱的1991级新生：分院帽在你头上停留了很久，它说你既有独立探索未知领域的勇气，又有把复杂系统拆解到第一性原理的冷静。不必追求每天完美连胜，只要推开那扇 15 分钟的门，整座城堡都会为你亮起灯火。'
-                            : '麦格教授 · 亲爱的1991级新生：分院帽在你头上停留了很久，...（点击展开信件）'}
+                            ? '斯普劳特院长 · 亲爱的御幸 遥：欢迎来到赫奇帕奇！分院帽看中了你脚踏实地、持续耕耘的韧性——无论是把复杂的模型拆成第一行假设，还是在每一次 15 分钟微启动里积累力量。不必追求虚幻的连胜数字，只要推开那扇门，整座城堡都会为你亮起灯火。'
+                            : '斯普劳特院长 · 亲爱的御幸 遥：欢迎来到赫奇帕奇！分院帽看中了你脚踏实地...（点击展开信件）'}
                         </p>
                       </div>
                     </div>
@@ -2345,6 +2548,7 @@ export function App() {
               </div>
             )}
 
+            {/* 霍格莫德商店（支持编辑名称/加隆数量 + 删除商品） */}
             {castleSubTab === 'hogsmeade' && (
               <div className="space-y-4">
                 <div className="flex items-center justify-between rounded-2xl border border-amber-500/30 bg-[#131722] p-4">
@@ -2373,27 +2577,50 @@ export function App() {
                       return (
                         <div
                           key={wish.id}
-                          className="flex items-center justify-between rounded-2xl border border-slate-800 bg-[#131722] p-4"
+                          className="flex items-center justify-between gap-2 rounded-2xl border border-slate-800 bg-[#131722] p-4"
                         >
-                          <div>
-                            <h4 className="text-sm font-medium text-stone-100">
+                          <div className="min-w-0 flex-1">
+                            <h4 className="truncate text-sm font-medium text-stone-100">
                               {wish.title}
                             </h4>
                             <p className="mt-1 text-xs text-amber-300/90">
                               {wish.costGalleons} 加隆 · 已兑换 {wish.redeemedCount} 次
                             </p>
                           </div>
-                          <button
-                            onClick={() => handleRedeemWish(wish)}
-                            disabled={!canAfford}
-                            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold ${
-                              canAfford
-                                ? 'bg-gradient-to-r from-[#f3d078] to-[#b88930] text-slate-950'
-                                : 'bg-slate-800 text-slate-500'
-                            }`}
-                          >
-                            {canAfford ? '兑换' : '加隆不足'}
-                          </button>
+
+                          <div className="flex shrink-0 items-center gap-2">
+                            <button
+                              onClick={() =>
+                                setEditingWish({
+                                  id: wish.id,
+                                  title: wish.title,
+                                  costGalleons: wish.costGalleons,
+                                })
+                              }
+                              title="编辑商品名称或所需加隆"
+                              className="rounded-lg border border-slate-800 bg-[#181d2b] p-2 text-slate-400 hover:border-amber-500/40 hover:text-amber-300"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteWish(wish.id)}
+                              title="删除/下架该商品"
+                              className="rounded-lg border border-slate-800 bg-[#181d2b] p-2 text-slate-400 hover:border-rose-500/40 hover:text-rose-400"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              onClick={() => handleRedeemWish(wish)}
+                              disabled={!canAfford}
+                              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold ${
+                                canAfford
+                                  ? 'bg-gradient-to-r from-[#f3d078] to-[#b88930] text-slate-950'
+                                  : 'bg-slate-800 text-slate-500'
+                              }`}
+                            >
+                              {canAfford ? '兑换' : '加隆不足'}
+                            </button>
+                          </div>
                         </div>
                       );
                     })}
@@ -2404,7 +2631,7 @@ export function App() {
         )}
 
         {/* =====================================================================
-            板块 4：档案（巫师档案 · 六阶碑林 & 五维属性雷达图）
+            板块 4：档案（巫师档案：御幸 遥 · 赫奇帕奇 + 六阶成就碑林）
            ===================================================================== */}
         {bottomTab === 'profile' && (
           <div className="space-y-5">
@@ -2421,15 +2648,15 @@ export function App() {
             <section className="rounded-2xl border border-slate-800/90 bg-[#131722] p-5">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3.5">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-full border border-amber-500/40 bg-amber-950/30 font-serif text-base font-bold text-amber-300">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-full border border-yellow-500/40 bg-yellow-950/30 font-serif text-base font-bold text-yellow-300">
                     {wizardLevel}
                   </div>
                   <div>
                     <h2 className="font-serif text-lg font-bold text-stone-100">
-                      1991级新生
+                      御幸 遥
                     </h2>
-                    <p className="text-xs text-slate-400">
-                      格兰芬多 · 初入羊皮纸者
+                    <p className="text-xs text-yellow-400/90">
+                      赫奇帕奇 · 初入羊皮纸者
                     </p>
                   </div>
                 </div>
@@ -2549,26 +2776,21 @@ export function App() {
               </div>
             </section>
 
-            {/* 成就碑林 */}
+            {/* 成就碑林（支持动态展示当前阶下一段目标 + 自定义新建/编辑 6 阶） */}
             <section className="space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-stone-100">成就碑林</h3>
                 <button
-                  onClick={() => {
-                    setSixSteles((prev) => [
-                      ...prev,
-                      {
-                        id: generateId('stele'),
-                        pillar: 'athletics',
-                        title: '自由泳破浪碑',
-                        subtitle: '公开水域与泳池耐力碑',
-                        stage: 0,
-                        nextGoal: '连续自由泳 1500 米不间断',
-                      },
-                    ]);
-                    showToast('已新建一座成就石碑');
-                  }}
-                  className="rounded-full border border-amber-500/40 bg-amber-950/30 px-3 py-1 text-xs text-amber-300"
+                  onClick={() =>
+                    setSteleModal({
+                      mode: 'create',
+                      title: '',
+                      subtitle: '',
+                      pillar: 'athletics',
+                      stageGoals: ['', '', '', '', '', ''],
+                    })
+                  }
+                  className="rounded-full border border-amber-500/40 bg-amber-950/30 px-3 py-1 text-xs text-amber-300 hover:bg-amber-900/40"
                 >
                   + 新建成就
                 </button>
@@ -2576,7 +2798,12 @@ export function App() {
 
               <div className="grid gap-3 sm:grid-cols-2">
                 {sixSteles.map((stele) => {
+                  const isMaxed = stele.stage >= 6;
                   const nextStageIdx = Math.min(6, stele.stage + 1);
+                  const currentNextGoalText = isMaxed
+                    ? '已点亮全六阶传奇石碑'
+                    : stele.stageGoals[stele.stage] || '等待设定目标';
+
                   return (
                     <div
                       key={stele.id}
@@ -2588,7 +2815,13 @@ export function App() {
                             <h4 className="text-sm font-semibold text-stone-100">
                               {stele.title}
                             </h4>
-                            <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">
+                            <span
+                              className={`rounded px-1.5 py-0.5 text-[10px] ${
+                                stele.stage > 0
+                                  ? 'bg-amber-950/70 text-amber-300'
+                                  : 'bg-slate-800 text-slate-300'
+                              }`}
+                            >
                               {STAGE_NAMES[stele.stage]}
                             </span>
                           </div>
@@ -2597,14 +2830,40 @@ export function App() {
                           </p>
                         </div>
 
-                        <button
-                          onClick={() =>
-                            setSixSteles((prev) => prev.filter((s) => s.id !== stele.id))
-                          }
-                          className="text-slate-600 hover:text-rose-400"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() =>
+                              setSteleModal({
+                                mode: 'edit',
+                                id: stele.id,
+                                title: stele.title,
+                                subtitle: stele.subtitle,
+                                pillar: stele.pillar,
+                                stageGoals: [...stele.stageGoals] as [
+                                  string,
+                                  string,
+                                  string,
+                                  string,
+                                  string,
+                                  string,
+                                ],
+                              })
+                            }
+                            title="编辑石碑各阶段名称与目标"
+                            className="text-slate-500 hover:text-amber-300"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            onClick={() =>
+                              setSixSteles((prev) => prev.filter((s) => s.id !== stele.id))
+                            }
+                            title="删除石碑"
+                            className="text-slate-600 hover:text-rose-400"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </div>
 
                       <div className="mt-3 grid grid-cols-6 gap-1">
@@ -2619,15 +2878,18 @@ export function App() {
                       </div>
 
                       <div className="mt-3 flex items-center justify-between gap-2">
-                        <p className="truncate text-[11px] text-slate-400">
-                          下一段：{stele.nextGoal}
+                        <p
+                          title={currentNextGoalText}
+                          className="truncate text-[11px] text-slate-400"
+                        >
+                          下一段：{currentNextGoalText}
                         </p>
                         <button
                           onClick={() => handleAdvanceStele(stele.id)}
-                          disabled={stele.stage >= 6}
+                          disabled={isMaxed}
                           className="shrink-0 rounded-full border border-amber-500/50 bg-amber-950/40 px-2.5 py-1 text-[11px] font-medium text-amber-300 transition hover:bg-amber-900/60 disabled:opacity-40"
                         >
-                          ✓ 打卡{STAGE_NAMES[nextStageIdx]}
+                          {isMaxed ? '已满阶' : `✓ 打卡${STAGE_NAMES[nextStageIdx]}`}
                         </button>
                       </div>
                     </div>
@@ -3002,7 +3264,6 @@ export function App() {
               </div>
 
               <div className="mt-4 space-y-3.5 text-xs">
-                {/* 1. 状态切换开关（核心：点错完成可直接切回“未完成”并自动扣回加隆/XP） */}
                 <div>
                   <label className="mb-1.5 block text-slate-400">
                     当前状态（不小心点错可切回「未完成」）
@@ -3043,7 +3304,6 @@ export function App() {
                   </div>
                 </div>
 
-                {/* 2. 任务名称 */}
                 <div>
                   <label className="mb-1.5 block text-slate-400">行动名称</label>
                   <input
@@ -3059,7 +3319,6 @@ export function App() {
                   />
                 </div>
 
-                {/* 3. 所属分类 */}
                 <div>
                   <label className="mb-1.5 block text-slate-400">任务分类</label>
                   <div className="grid grid-cols-3 gap-2">
@@ -3090,7 +3349,6 @@ export function App() {
                   </div>
                 </div>
 
-                {/* 4. 人生五维属性 */}
                 <div>
                   <label className="mb-1.5 block text-slate-400">人生五维属性</label>
                   <select
@@ -3112,7 +3370,6 @@ export function App() {
                   </select>
                 </div>
 
-                {/* 5. 难度与专注时长 */}
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label className="mb-1.5 block text-slate-400">
@@ -3180,7 +3437,6 @@ export function App() {
                   </div>
                 </div>
 
-                {/* 6. 前置迷雾锁定条件（普通任务可用） */}
                 {editingTarget.sectionGroup !== 'main_slice' && (
                   <div>
                     <label className="mb-1.5 block text-slate-400">
@@ -3232,7 +3488,227 @@ export function App() {
       </AnimatePresence>
 
       {/* =====================================================================
-          弹窗 3：15 分钟专注结界倒计时浮层
+          弹窗 3：霍格莫德商店商品编辑弹窗（修改名称 / 所需加隆 / 删除）
+         ===================================================================== */}
+      <AnimatePresence>
+        {editingWish && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-sm sm:items-center sm:p-4"
+          >
+            <motion.form
+              initial={{ y: 24, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 24, opacity: 0 }}
+              onSubmit={handleSaveEditedWish}
+              className="w-full max-w-md rounded-t-3xl border border-amber-500/40 bg-[#121621] p-5 shadow-2xl sm:rounded-3xl"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-amber-300">
+                  编辑霍格莫德心愿商品
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setEditingWish(null)}
+                  className="flex h-7 w-7 items-center justify-center rounded-full border border-slate-700 text-slate-400"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              <div className="mt-4 space-y-3.5 text-xs">
+                <div>
+                  <label className="mb-1.5 block text-slate-400">心愿商品名称</label>
+                  <input
+                    type="text"
+                    required
+                    value={editingWish.title}
+                    onChange={(e) =>
+                      setEditingWish((prev) =>
+                        prev ? { ...prev, title: e.target.value } : null
+                      )
+                    }
+                    className="w-full rounded-xl border border-slate-800 bg-[#171c29] px-3.5 py-2.5 text-stone-100 focus:border-amber-500/60 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-slate-400">所需加隆数量</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={9999}
+                    required
+                    value={editingWish.costGalleons}
+                    onChange={(e) =>
+                      setEditingWish((prev) =>
+                        prev ? { ...prev, costGalleons: Number(e.target.value) } : null
+                      )
+                    }
+                    className="w-full rounded-xl border border-slate-800 bg-[#171c29] px-3.5 py-2.5 text-stone-100 focus:border-amber-500/60 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="mt-5 flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => handleDeleteWish(editingWish.id)}
+                  className="flex items-center justify-center gap-1 rounded-xl border border-rose-900/60 bg-rose-950/30 px-4 py-3 text-xs font-medium text-rose-300 hover:bg-rose-900/40"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>删除</span>
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 rounded-xl bg-gradient-to-r from-[#b89747] to-[#8f712c] py-3 text-xs font-bold text-slate-950"
+                >
+                  保存商品修改
+                </button>
+              </div>
+            </motion.form>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* =====================================================================
+          弹窗 4：自定义六阶成就石碑弹窗（支持自定义 1~6 阶每一阶目标）
+         ===================================================================== */}
+      <AnimatePresence>
+        {steleModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-sm sm:items-center sm:p-4"
+          >
+            <motion.form
+              initial={{ y: 24, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 24, opacity: 0 }}
+              onSubmit={handleSaveSteleModal}
+              className="max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border border-amber-500/40 bg-[#121621] p-5 shadow-2xl sm:rounded-3xl"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-amber-300">
+                  {steleModal.mode === 'create'
+                    ? '新建自定义六阶成就石碑'
+                    : '编辑成就石碑与六阶目标'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSteleModal(null)}
+                  className="flex h-7 w-7 items-center justify-center rounded-full border border-slate-700 text-slate-400"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              <div className="mt-4 space-y-3 text-xs">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-slate-400">成就石碑名称</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="例如：自由泳破浪碑 / 量化模型大师碑"
+                      value={steleModal.title}
+                      onChange={(e) =>
+                        setSteleModal((prev) =>
+                          prev ? { ...prev, title: e.target.value } : null
+                        )
+                      }
+                      className="w-full rounded-xl border border-slate-800 bg-[#171c29] px-3.5 py-2.5 text-stone-100 focus:border-amber-500/60 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-slate-400">所属人生属性</label>
+                    <select
+                      value={steleModal.pillar}
+                      onChange={(e) =>
+                        setSteleModal((prev) =>
+                          prev
+                            ? { ...prev, pillar: e.target.value as LifePillar }
+                            : null
+                        )
+                      }
+                      className="w-full rounded-xl border border-slate-800 bg-[#171c29] px-3.5 py-2.5 text-stone-100"
+                    >
+                      {(Object.keys(PILLAR_CONFIG) as LifePillar[]).map((p) => (
+                        <option key={p} value={p}>
+                          {PILLAR_CONFIG[p].fullName}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-slate-400">石碑副标题（可选）</label>
+                  <input
+                    type="text"
+                    placeholder="例如：公开水域与泳池耐力进阶碑"
+                    value={steleModal.subtitle}
+                    onChange={(e) =>
+                      setSteleModal((prev) =>
+                        prev ? { ...prev, subtitle: e.target.value } : null
+                      )
+                    }
+                    className="w-full rounded-xl border border-slate-800 bg-[#171c29] px-3.5 py-2 text-stone-100"
+                  />
+                </div>
+
+                <div className="border-t border-slate-800/80 pt-2">
+                  <p className="mb-2 text-amber-300/90">
+                    自定义六个阶级的挑战目标（每完成一阶自动解锁下一阶）：
+                  </p>
+                  <div className="space-y-2">
+                    {[0, 1, 2, 3, 4, 5].map((idx) => (
+                      <div key={idx} className="flex items-center gap-2">
+                        <span className="w-14 shrink-0 rounded bg-slate-800/90 py-1.5 text-center text-[11px] font-medium text-amber-200">
+                          {STAGE_NAMES[idx + 1]}阶
+                        </span>
+                        <input
+                          type="text"
+                          required
+                          placeholder={`输入${STAGE_NAMES[idx + 1]}阶段需要达成的具体目标...`}
+                          value={steleModal.stageGoals[idx]}
+                          onChange={(e) => {
+                            const nextGoals = [...steleModal.stageGoals] as [
+                              string,
+                              string,
+                              string,
+                              string,
+                              string,
+                              string,
+                            ];
+                            nextGoals[idx] = e.target.value;
+                            setSteleModal((prev) =>
+                              prev ? { ...prev, stageGoals: nextGoals } : null
+                            );
+                          }}
+                          className="flex-1 rounded-xl border border-slate-800 bg-[#171c29] px-3 py-2 text-stone-100 placeholder:text-slate-600 focus:border-amber-500/60 focus:outline-none"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                className="mt-5 w-full rounded-xl bg-gradient-to-r from-[#b89747] to-[#8f712c] py-3 text-xs font-bold tracking-wider text-slate-950 shadow-lg transition hover:brightness-110"
+              >
+                {steleModal.mode === 'create' ? '立下成就石碑' : '保存石碑修改'}
+              </button>
+            </motion.form>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* =====================================================================
+          弹窗 5：15 分钟专注结界倒计时浮层
          ===================================================================== */}
       <AnimatePresence>
         {((activeSession && activeTimerTask && timerDisplay) || activeSliceOverlay) && (
@@ -3345,7 +3821,7 @@ export function App() {
       </AnimatePresence>
 
       {/* =====================================================================
-          弹窗 4：1.2 秒深红火漆印章盖章动效
+          弹窗 6：1.2 秒深红火漆印章盖章动效
          ===================================================================== */}
       <AnimatePresence>
         {waxSealFeedback && (
