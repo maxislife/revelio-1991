@@ -62,7 +62,7 @@ import {
 } from './domain/statsEngine';
 
 type BottomTab = 'today' | 'guide' | 'castle' | 'profile';
-type GuideSubTab = 'projects' | 'languages';
+type GuideSubTab = 'projects' | 'sisyphus' | 'languages';
 type CastleSubTab = 'story' | 'room' | 'hogsmeade';
 type CreateModalTab = 'task' | 'project' | 'wish';
 type TaskSectionGroup = 'main_slice' | 'daily_homework' | 'side_quest';
@@ -71,7 +71,7 @@ interface MainProjectSlice {
   id: string;
   title: string;
   difficulty: 5 | 15 | 30;
-  minutes: number; // 主线默认 5 分钟
+  minutes: number;
   completed: boolean;
 }
 
@@ -83,13 +83,22 @@ interface MainProject {
   slices: MainProjectSlice[];
 }
 
+interface SisyphusCounterItem {
+  id: string;
+  title: string;
+  unit: string;
+  pillar: LifePillar;
+  totalCount: number;
+  /** 100, 200, 300, 400, 500, 600 分别解锁的六个阶位自定义称号 */
+  tierTitles: [string, string, string, string, string, string];
+}
+
 interface LanguageStele {
   id: string;
   lang: string;
   code: string;
   levelLabel: string;
   sessionsCompleted: number;
-  targetSessions: number;
   recentNote: string;
 }
 
@@ -102,7 +111,6 @@ interface SixStageStele {
   stageGoals: [string, string, string, string, string, string];
 }
 
-/** 统一编辑对象（专注时长粒度为 1 分钟） */
 interface EditingTarget {
   kind: 'db_task' | 'project_slice';
   id: string;
@@ -111,12 +119,87 @@ interface EditingTarget {
   sectionGroup: TaskSectionGroup;
   pillar: LifePillar;
   difficulty: 5 | 15 | 30;
-  minutes: number; // 直接以分钟为单位（主线默认 5，每日作业默认 1）
+  minutes: number;
   unlockAfterTaskId: string;
   isCompleted: boolean;
 }
 
+interface StoryMilestone {
+  step: number;
+  year: number; // 1 ~ 7 年级
+  yearTitle: string;
+  title: string;
+  requiredPoints: number;
+  dateAndPlace: string;
+  note?: string;
+}
+
 const STAGE_NAMES = ['未启程', '青铜', '白银', '黄金', '秘银', '贤者', '传奇'];
+
+/**
+ * 难度权重高于时间的综合奖励计算引擎：
+ * - 难度基础权重（高占比）：轻盈 5 -> 25；适中 15 -> 65；艰难 30 -> 130
+ * - 时间分段加成：前 30 分钟每分钟 +1；超过 30 分钟的长耐力区间（如 120-180m Zone 2 铁三训练）每分钟 +0.5
+ */
+function calculateTaskReward(difficulty: 5 | 15 | 30, minutes: number): number {
+  const safeMinutes = Math.max(1, Math.round(minutes));
+  const difficultyBase =
+    difficulty === 30 ? 130 : difficulty === 15 ? 65 : 25;
+  const timeBonus =
+    safeMinutes <= 30
+      ? safeMinutes * 1
+      : 30 + Math.round((safeMinutes - 30) * 0.5);
+  return difficultyBase + timeBonus;
+}
+
+/**
+ * 七语石碑倍增晋级计算器：
+ * Lv.1 需 5 个切片 -> Lv.2 需 10 个 -> Lv.3 需 20 个 -> Lv.4 需 40 个 -> Lv.5 需 80 个 ...
+ */
+function calculateLanguageSteleLevel(totalSlices: number): {
+  level: number;
+  currentInLevel: number;
+  targetForLevel: number;
+  percentage: number;
+} {
+  let level = 1;
+  let target = 5;
+  let remaining = Math.max(0, totalSlices);
+
+  while (remaining >= target) {
+    remaining -= target;
+    level += 1;
+    target *= 2;
+  }
+
+  const percentage = Math.min(100, Math.round((remaining / target) * 100));
+  return {
+    level,
+    currentInLevel: remaining,
+    targetForLevel: target,
+    percentage,
+  };
+}
+
+/**
+ * 西西弗斯百次等阶计算器（每 100 个解锁一阶称号，最高 6 阶传奇）
+ */
+function calculateSisyphusTier(totalCount: number): {
+  tierIndex: number; // 0=未启程, 1=青铜 ... 6=传奇
+  tierName: string;
+  progressInHundred: number;
+  nextMilestone: number;
+} {
+  const tierIndex = Math.min(6, Math.floor(Math.max(0, totalCount) / 100));
+  const progressInHundred = tierIndex >= 6 ? 100 : totalCount % 100;
+  const nextMilestone = tierIndex >= 6 ? 600 : (tierIndex + 1) * 100;
+  return {
+    tierIndex,
+    tierName: STAGE_NAMES[tierIndex],
+    progressInHundred,
+    nextMilestone,
+  };
+}
 
 const PILLAR_CONFIG: Record<
   LifePillar,
@@ -192,7 +275,7 @@ const INITIAL_PROJECTS: MainProject[] = [
     id: 'proj-triathlon-703',
     title: '铁人三项 70.3 备赛',
     pillar: 'athletics',
-    subtitle: '把训练拆成可以立刻穿鞋出门的 5 分钟。',
+    subtitle: '从 5 分钟微启动到 150 分钟 Zone 2 有氧耐力长训。',
     slices: [
       {
         id: 'sl-3',
@@ -203,9 +286,9 @@ const INITIAL_PROJECTS: MainProject[] = [
       },
       {
         id: 'sl-4',
-        title: '轻松热身慢跑 5 分钟，不看配速',
-        difficulty: 15,
-        minutes: 5,
+        title: 'Zone 2 有氧耐力骑行/慢跑长训（150分钟）',
+        difficulty: 30,
+        minutes: 150,
         completed: false,
       },
       {
@@ -219,69 +302,140 @@ const INITIAL_PROJECTS: MainProject[] = [
   },
 ];
 
+const INITIAL_SISYPHUS_ITEMS: SisyphusCounterItem[] = [
+  {
+    id: 'sis-pushup',
+    title: '标准俯卧撑',
+    unit: '个',
+    pillar: 'athletics',
+    totalCount: 0,
+    tierTitles: [
+      '推地学徒',
+      '磐石双臂',
+      '铁胸骑士',
+      '重力驯服者',
+      '千钧苦行僧',
+      '不朽巨神兵',
+    ],
+  },
+  {
+    id: 'sis-pullup',
+    title: '引体向上 / 离心引体',
+    unit: '个',
+    pillar: 'athletics',
+    totalCount: 0,
+    tierTitles: [
+      '悬杠新兵',
+      '凌空攀登者',
+      '背阔之翼',
+      '天际引体者',
+      '御风行者',
+      '苍穹主宰',
+    ],
+  },
+  {
+    id: 'sis-squat',
+    title: '徒手深蹲 / 保加利亚蹲',
+    unit: '个',
+    pillar: 'athletics',
+    totalCount: 0,
+    tierTitles: [
+      '扎根行者',
+      '稳固基石',
+      '钢铁下盘',
+      '山岳行者',
+      '大地之子',
+      '泰坦支柱',
+    ],
+  },
+  {
+    id: 'sis-legraise',
+    title: '悬挂举腿',
+    unit: '个',
+    pillar: 'athletics',
+    totalCount: 0,
+    tierTitles: [
+      '核心唤醒者',
+      '收腹学徒',
+      '铁腹卫士',
+      '悬空折刀手',
+      '核心宗师',
+      '绝对掌控者',
+    ],
+  },
+  {
+    id: 'sis-vocab',
+    title: '外语生词与句型造句',
+    unit: '句',
+    pillar: 'languages',
+    totalCount: 0,
+    tierTitles: [
+      '音节拾荒者',
+      '词根学徒',
+      '语感编织者',
+      '多语漫游者',
+      '魔文破译师',
+      '巴别塔守望者',
+    ],
+  },
+];
+
 const INITIAL_LANGUAGES: LanguageStele[] = [
   {
     id: 'lang-yue',
     lang: '粤语 Cantonese',
     code: '粤',
-    levelLabel: '未启程 · 待点亮',
+    levelLabel: 'FSI 句型跟读 + 港剧原声切片',
     sessionsCompleted: 0,
-    targetSessions: 30,
-    recentNote: 'FSI 句型跟读 + 港剧原声 5 分钟切片',
+    recentNote: '每完成 1 个切片推进当前晋级进度',
   },
   {
     id: 'lang-kor',
     lang: '韩语 Korean',
     code: '韩',
-    levelLabel: '未启程 · 待点亮',
+    levelLabel: '延世第一册 · TOPIK I 语法句型',
     sessionsCompleted: 0,
-    targetSessions: 30,
-    recentNote: '延世第一册 · 每日 5 分钟句型',
+    recentNote: '每日微启动听写与跟读',
   },
   {
     id: 'lang-eng',
     lang: '英语 English',
     code: '英',
-    levelLabel: '未启程 · 待点亮',
+    levelLabel: '金融研报与原版文学阅读',
     sessionsCompleted: 0,
-    targetSessions: 30,
-    recentNote: '金融研报与原版阅读',
+    recentNote: '专业领域沉浸式输入',
   },
   {
     id: 'lang-jpn',
     lang: '日语 Japanese',
     code: '日',
-    levelLabel: '未启程 · 待点亮',
+    levelLabel: '日常听力与清酒文化词汇',
     sessionsCompleted: 0,
-    targetSessions: 30,
-    recentNote: '基础语感与日常听力词汇',
+    recentNote: '基础语感积累',
   },
   {
     id: 'lang-fra',
     lang: '法语 French',
     code: '法',
-    levelLabel: '未启程 · 待点亮',
+    levelLabel: '语音联诵与基础词根',
     sessionsCompleted: 0,
-    targetSessions: 30,
-    recentNote: '语音与基础词根',
+    recentNote: '基础对话切片',
   },
   {
     id: 'lang-spa',
     lang: '西班牙语 Spanish',
     code: '西',
-    levelLabel: '未启程 · 待点亮',
+    levelLabel: '大舌音与高频动词变位',
     sessionsCompleted: 0,
-    targetSessions: 30,
-    recentNote: '大舌音与高频动词',
+    recentNote: '旅行与日常表达',
   },
   {
     id: 'lang-zho',
     lang: '古典汉语 Classical',
     code: '汉',
-    levelLabel: '未启程 · 待点亮',
+    levelLabel: '庄子、道德经与唐宋诗词研读',
     sessionsCompleted: 0,
-    targetSessions: 30,
-    recentNote: '先秦道家与唐诗研读',
+    recentNote: '经典文本精读',
   },
 ];
 
@@ -343,7 +497,7 @@ const INITIAL_STELES: SixStageStele[] = [
       '5 公里跑进 29 分钟',
       '5 公里跑进 26 分钟',
       '5 公里跑进 24 分钟',
-      '5 公里跑进 22 分钟',
+      '5 公里跑进 20 分钟大关',
     ],
   },
   {
@@ -357,7 +511,7 @@ const INITIAL_STELES: SixStageStele[] = [
       '完成一次 Ironman 70.3（7 小时内完赛）',
       'Ironman 70.3 刷新个人最佳（6 小时 30 分内）',
       'Ironman 70.3 突破 6 小时大关',
-      '完成一次全马或超长距离骑跑联合拉练',
+      '完成 Challenge 世锦赛半程大铁完赛',
       '冲击大铁 Ironman 140.6 终极徽章',
     ],
   },
@@ -408,43 +562,189 @@ const INITIAL_STELES: SixStageStele[] = [
   },
 ];
 
-const STORY_MILESTONES = [
+/** 哈利波特电影一至七年级完整主线剧情（21 个核心节点） */
+const FULL_SEVEN_YEARS_STORY: StoryMilestone[] = [
+  // 一年级：魔法石
   {
     step: 1,
-    title: '分院仪式',
+    year: 1,
+    yearTitle: '一年级 · 魔法石',
+    title: '分院仪式与九又四分之三站台',
     requiredPoints: 0,
-    dateAndPlace: '1991年9月1日 · 大礼堂',
-    note: '来自斯普劳特院长的信',
+    dateAndPlace: '1991年9月1日 · 霍格沃茨大礼堂',
+    note: '来自斯普劳特院长的欢迎信',
   },
   {
     step: 2,
-    title: '万圣节的巨怪',
-    requiredPoints: 300,
-    dateAndPlace: '10月31日 · 二楼女盥洗室',
+    year: 1,
+    yearTitle: '一年级 · 魔法石',
+    title: '万圣节夜的巨怪与首场魁地奇',
+    requiredPoints: 150,
+    dateAndPlace: '1991年10月31日 · 二楼女盥洗室',
   },
   {
     step: 3,
-    title: '首场魁地奇',
-    requiredPoints: 800,
-    dateAndPlace: '11月 · 赫奇帕奇看台',
+    year: 1,
+    yearTitle: '一年级 · 魔法石',
+    title: '穿过活板门与厄里斯魔镜的考验',
+    requiredPoints: 350,
+    dateAndPlace: '1992年6月 · 四楼禁区地下关卡',
   },
+
+  // 二年级：密室
   {
     step: 4,
-    title: '厄里斯魔镜',
-    requiredPoints: 1500,
-    dateAndPlace: '12月25日 · 废弃教室',
+    year: 2,
+    yearTitle: '二年级 · 密室',
+    title: '飞车抵达陋居与对角巷汤姆的日记',
+    requiredPoints: 600,
+    dateAndPlace: '1992年9月 · 丽痕书店与打人柳',
   },
   {
     step: 5,
-    title: '禁林护送诺伯',
-    requiredPoints: 2400,
-    dateAndPlace: '午夜 · 禁林边缘',
+    year: 2,
+    yearTitle: '二年级 · 密室',
+    title: '决斗俱乐部与复方汤剂潜入',
+    requiredPoints: 900,
+    dateAndPlace: '1992年12月 · 礼堂决斗台',
   },
   {
     step: 6,
-    title: '魔法石地下关卡',
-    requiredPoints: 3500,
-    dateAndPlace: '年终宴会 · 地下走廊',
+    year: 2,
+    yearTitle: '二年级 · 密室',
+    title: '深入密室与格兰芬多宝剑斩蛇怪',
+    requiredPoints: 1250,
+    dateAndPlace: '1993年5月 · 斯莱特林密室',
+  },
+
+  // 三年级：阿兹卡班的囚徒
+  {
+    step: 7,
+    year: 3,
+    yearTitle: '三年级 · 阿兹卡班的囚徒',
+    title: '骑士公共汽车与摄魂怪初现',
+    requiredPoints: 1650,
+    dateAndPlace: '1993年9月 · 霍格沃茨特快列车',
+  },
+  {
+    step: 8,
+    year: 3,
+    yearTitle: '三年级 · 阿兹卡班的囚徒',
+    title: '活点地图与呼神护卫（Expecto Patronum）',
+    requiredPoints: 2100,
+    dateAndPlace: '1994年春 · 黑魔法防御术教室',
+  },
+  {
+    step: 9,
+    year: 3,
+    yearTitle: '三年级 · 阿兹卡班的囚徒',
+    title: '尖叫棚屋真相与时间转换器营救巴克比克',
+    requiredPoints: 2600,
+    dateAndPlace: '1994年6月 · 黑湖畔',
+  },
+
+  // 四年级：火焰杯
+  {
+    step: 10,
+    year: 4,
+    yearTitle: '四年级 · 火焰杯',
+    title: '魁地奇世界杯与火焰杯选出第四位勇士',
+    requiredPoints: 3150,
+    dateAndPlace: '1994年10月31日 · 大礼堂高脚杯',
+  },
+  {
+    step: 11,
+    year: 4,
+    yearTitle: '四年级 · 火焰杯',
+    title: '匈牙利树蜂火龙与黑湖人鱼人质营救',
+    requiredPoints: 3750,
+    dateAndPlace: '1994年11月-1995年2月 · 竞技场与黑湖',
+  },
+  {
+    step: 12,
+    year: 4,
+    yearTitle: '四年级 · 火焰杯',
+    title: '三强争霸赛迷宫与小汉格顿墓地闪回咒',
+    requiredPoints: 4400,
+    dateAndPlace: '1995年6月24日 · 魁地奇迷宫深处',
+  },
+
+  // 五年级：凤凰社
+  {
+    step: 13,
+    year: 5,
+    yearTitle: '五年级 · 凤凰社',
+    title: '格里莫广场 12 号与乌姆里奇的高级调查官令',
+    requiredPoints: 5100,
+    dateAndPlace: '1995年9月 · 魔法部与黑魔法课',
+  },
+  {
+    step: 14,
+    year: 5,
+    yearTitle: '五年级 · 凤凰社',
+    title: '有求必应屋集结“邓布利多军（D.A.）”',
+    requiredPoints: 5850,
+    dateAndPlace: '1995年10月 · 霍格沃茨八楼走廊',
+  },
+  {
+    step: 15,
+    year: 5,
+    yearTitle: '五年级 · 凤凰社',
+    title: '神秘事务司预言厅与魔法部大厅巅峰对决',
+    requiredPoints: 6650,
+    dateAndPlace: '1996年6月 · 魔法部神秘事务司',
+  },
+
+  // 六年级：混血王子
+  {
+    step: 16,
+    year: 6,
+    yearTitle: '六年级 · 混血王子',
+    title: '混血王子的旧魔药课本与福灵剂',
+    requiredPoints: 7500,
+    dateAndPlace: '1996年9月 · 地下魔药教室',
+  },
+  {
+    step: 17,
+    year: 6,
+    yearTitle: '六年级 · 混血王子',
+    title: '冥想盆记忆与斯拉格霍恩的魂器真相',
+    requiredPoints: 8400,
+    dateAndPlace: '1997年春 · 校长办公室',
+  },
+  {
+    step: 18,
+    year: 6,
+    yearTitle: '六年级 · 混血王子',
+    title: '海边岩洞取挂坠盒与天文塔的夜色',
+    requiredPoints: 9350,
+    dateAndPlace: '1997年6月 · 霍格沃茨天文塔',
+  },
+
+  // 七年级：死亡圣器
+  {
+    step: 19,
+    year: 7,
+    yearTitle: '七年级 · 死亡圣器',
+    title: '七个波特突围与戈德里克山谷死亡圣器之谜',
+    requiredPoints: 10350,
+    dateAndPlace: '1997年7月-12月 · 荒野潜行',
+  },
+  {
+    step: 20,
+    year: 7,
+    yearTitle: '七年级 · 死亡圣器',
+    title: '骑火龙逃出古灵阁金库与重返有求必应屋',
+    requiredPoints: 11400,
+    dateAndPlace: '1998年5月1日 · 古灵阁与拉文克劳塔楼',
+  },
+  {
+    step: 21,
+    year: 7,
+    yearTitle: '七年级 · 死亡圣器',
+    title: '霍格沃茨最终决战与十九年后的国王十字车站',
+    requiredPoints: 12500,
+    dateAndPlace: '1998年5月2日 · 霍格沃茨城堡废墟',
   },
 ];
 
@@ -462,6 +762,7 @@ export function App() {
   const [bottomTab, setBottomTab] = useState<BottomTab>('today');
   const [guideSubTab, setGuideSubTab] = useState<GuideSubTab>('projects');
   const [castleSubTab, setCastleSubTab] = useState<CastleSubTab>('story');
+  const [selectedStoryYear, setSelectedStoryYear] = useState<number>(0); // 0 = 全部七年
   const [isReady, setIsReady] = useState(false);
 
   // Dexie 本地数据库数据
@@ -471,18 +772,31 @@ export function App() {
   const [wishes, setWishes] = useState<HogsmeadeWish[]>([]);
   const [activeSession, setActiveSession] = useState<ActiveTimerSession | null>(null);
 
-  // 扩展 RPG 状态（v4：主线 5 分钟，每日 1 分钟）
+  // 扩展 RPG 状态（v5：难度高权重奖励 + 倍增七语 + 西西弗斯 + 完整七年剧情）
   const [projects, setProjects] = useState<MainProject[]>(() => {
     try {
-      const saved = localStorage.getItem('revelio_projects_v4');
+      const saved = localStorage.getItem('revelio_projects_v5');
       return saved ? JSON.parse(saved) : INITIAL_PROJECTS;
     } catch {
       return INITIAL_PROJECTS;
     }
   });
+  const [sisyphusItems, setSisyphusItems] = useState<SisyphusCounterItem[]>(() => {
+    try {
+      const saved = localStorage.getItem('revelio_sisyphus_v5');
+      return saved ? JSON.parse(saved) : INITIAL_SISYPHUS_ITEMS;
+    } catch {
+      return INITIAL_SISYPHUS_ITEMS;
+    }
+  });
+  const [sisyphusFilterPillar, setSisyphusFilterPillar] = useState<'all' | LifePillar>('all');
+  const [sisyphusCustomInputs, setSisyphusCustomInputs] = useState<Record<string, string>>(
+    {}
+  );
+
   const [languageSteles, setLanguageSteles] = useState<LanguageStele[]>(() => {
     try {
-      const saved = localStorage.getItem('revelio_langs_v4');
+      const saved = localStorage.getItem('revelio_langs_v5');
       return saved ? JSON.parse(saved) : INITIAL_LANGUAGES;
     } catch {
       return INITIAL_LANGUAGES;
@@ -490,7 +804,7 @@ export function App() {
   });
   const [sixSteles, setSixSteles] = useState<SixStageStele[]>(() => {
     try {
-      const saved = localStorage.getItem('revelio_steles_v4');
+      const saved = localStorage.getItem('revelio_steles_v5');
       if (!saved) return INITIAL_STELES;
       const parsed = JSON.parse(saved);
       return Array.isArray(parsed)
@@ -543,7 +857,7 @@ export function App() {
   } | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // 中央「魔杖轻点 · 新建」大弹窗状态（主线默认 5 分钟，每日作业默认 1 分钟）
+  // 中央「魔杖轻点 · 新建」大弹窗状态
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [createTab, setCreateTab] = useState<CreateModalTab>('task');
   const [formActionTitle, setFormActionTitle] = useState('');
@@ -578,19 +892,33 @@ export function App() {
     stageGoals: [string, string, string, string, string, string];
   } | null>(null);
 
+  // 西西弗斯新建/编辑弹窗状态
+  const [sisyphusModal, setSisyphusModal] = useState<{
+    mode: 'create' | 'edit';
+    id?: string;
+    title: string;
+    unit: string;
+    pillar: LifePillar;
+    tierTitles: [string, string, string, string, string, string];
+  } | null>(null);
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const autoFinishingRef = useRef(false);
 
   useEffect(() => {
-    localStorage.setItem('revelio_projects_v4', JSON.stringify(projects));
+    localStorage.setItem('revelio_projects_v5', JSON.stringify(projects));
   }, [projects]);
 
   useEffect(() => {
-    localStorage.setItem('revelio_langs_v4', JSON.stringify(languageSteles));
+    localStorage.setItem('revelio_sisyphus_v5', JSON.stringify(sisyphusItems));
+  }, [sisyphusItems]);
+
+  useEffect(() => {
+    localStorage.setItem('revelio_langs_v5', JSON.stringify(languageSteles));
   }, [languageSteles]);
 
   useEffect(() => {
-    localStorage.setItem('revelio_steles_v4', JSON.stringify(sixSteles));
+    localStorage.setItem('revelio_steles_v5', JSON.stringify(sixSteles));
   }, [sixSteles]);
 
   const showToast = useCallback((msg: string) => {
@@ -648,11 +976,15 @@ export function App() {
     return () => clearInterval(timer);
   }, []);
 
-  /** 完成任务写入 IndexedDB（每日作业默认 1 分钟 = 60 秒） */
+  /** 完成任务写入 IndexedDB（动态按难度高权重 + 时长计算奖励） */
   const completeTaskAndReward = useCallback(
     async (
       task: TaskDefinition,
-      options?: { startedAt?: number; actualDurationSec?: number }
+      options?: {
+        startedAt?: number;
+        actualDurationSec?: number;
+        overrideReward?: number;
+      }
     ) => {
       const completedAt = Date.now();
       const startedAt = options?.startedAt ?? completedAt;
@@ -661,6 +993,11 @@ export function App() {
           ? task.defaultDurationSec
           : 60;
       const actualDurationSec = options?.actualDurationSec ?? defaultSec;
+      const minutes = Math.max(1, Math.round(actualDurationSec / 60));
+      const inferredDiff: 5 | 15 | 30 =
+        task.galleonReward >= 130 ? 30 : task.galleonReward >= 65 ? 15 : 5;
+      const earnedReward =
+        options?.overrideReward ?? calculateTaskReward(inferredDiff, minutes);
 
       const logId = generateId('log');
       const newLog: ActivityLog = {
@@ -671,14 +1008,14 @@ export function App() {
         startedAt,
         completedAt,
         actualDurationSec,
-        galleonsEarned: task.galleonReward,
+        galleonsEarned: earnedReward,
         sealTriggered: true,
       };
 
       const tx: GalleonTransaction = {
         id: generateId('tx'),
         type: 'earn_task',
-        amount: task.galleonReward,
+        amount: earnedReward,
         referenceId: logId,
         description: `完成：${task.title}`,
         timestamp: completedAt,
@@ -695,7 +1032,7 @@ export function App() {
       );
 
       await reloadAllData();
-      triggerWaxSeal(task.title, task.galleonReward, task.galleonReward);
+      triggerWaxSeal(task.title, earnedReward, earnedReward);
     },
     [reloadAllData, triggerWaxSeal]
   );
@@ -744,7 +1081,6 @@ export function App() {
     }
   }, [activeSession, nowTs, tasks, completeTaskAndReward]);
 
-  /** 启动每日作业 / 支线专注倒计时（未单独定制时默认 1 分钟 = 60 秒） */
   const handleStartTaskFocus = async (task: TaskDefinition, focusMinutes: number) => {
     if (activeSession) {
       showToast('已有正在进行的专注切片');
@@ -762,13 +1098,13 @@ export function App() {
     await reloadAllData();
   };
 
-  /** 完成主线项目中的切片（默认 5 分钟） */
+  /** 完成主线项目中的切片（按难度权重 + 时长共同结算奖励） */
   const handleCompleteProjectSlice = async (projectId: string, sliceId: string) => {
     const targetProj = projects.find((p) => p.id === projectId);
     const targetSlice = targetProj?.slices.find((s) => s.id === sliceId);
     if (!targetProj || !targetSlice || targetSlice.completed) return;
 
-    const reward = 30 + targetSlice.difficulty;
+    const reward = calculateTaskReward(targetSlice.difficulty, targetSlice.minutes);
     const now = Date.now();
     const logId = generateId('log');
 
@@ -816,6 +1152,96 @@ export function App() {
     triggerWaxSeal(targetSlice.title, reward, reward);
   };
 
+  /** 西西弗斯累计计数（+1 / +5 / +10 / 自动填写：仅增加 XP，1个 = 1 XP，不增加加隆） */
+  const handleAddSisyphusCount = async (itemId: string, delta: number) => {
+    const amount = Math.floor(Number(delta));
+    if (!amount || amount <= 0) {
+      showToast('请输入大于 0 的整数');
+      return;
+    }
+    const target = sisyphusItems.find((i) => i.id === itemId);
+    if (!target) return;
+
+    const prevTier = calculateSisyphusTier(target.totalCount).tierIndex;
+    const nextTotal = target.totalCount + amount;
+    const nextTierInfo = calculateSisyphusTier(nextTotal);
+
+    setSisyphusItems((prev) =>
+      prev.map((i) => (i.id === itemId ? { ...i, totalCount: nextTotal } : i))
+    );
+
+    // 写入 logs 仅用于增加 XP（1个 = 1 XP），不往 db.transactions 写入加隆
+    const now = Date.now();
+    await db.logs.add({
+      id: generateId('log-sis'),
+      taskId: `sisyphus-${itemId}`,
+      pillar: target.pillar,
+      dateKey: toLocalDateKey(now),
+      startedAt: now,
+      completedAt: now,
+      actualDurationSec: amount * 3,
+      galleonsEarned: amount, // 1 个 = 1 XP
+      sealTriggered: nextTierInfo.tierIndex > prevTier,
+    });
+
+    await reloadAllData();
+
+    if (nextTierInfo.tierIndex > prevTier) {
+      const unlockedTitle =
+        target.tierTitles[nextTierInfo.tierIndex - 1] || nextTierInfo.tierName;
+      showToast(
+        `🎉 突破 ${nextTierInfo.tierIndex * 100} ${target.unit}！解锁「${nextTierInfo.tierName} · ${unlockedTitle}」(+${amount} XP)`
+      );
+    } else {
+      showToast(`${target.title} +${amount} ${target.unit}（+${amount} XP · 不计加隆）`);
+    }
+  };
+
+  /** 保存西西弗斯新建/编辑弹窗 */
+  const handleSaveSisyphusModal = (e: FormEvent) => {
+    e.preventDefault();
+    if (!sisyphusModal || !sisyphusModal.title.trim()) return;
+
+    const cleanedTitles: [string, string, string, string, string, string] = [
+      sisyphusModal.tierTitles[0].trim() || '青铜初行者',
+      sisyphusModal.tierTitles[1].trim() || '白银坚持者',
+      sisyphusModal.tierTitles[2].trim() || '黄金精进者',
+      sisyphusModal.tierTitles[3].trim() || '秘银苦行者',
+      sisyphusModal.tierTitles[4].trim() || '贤者掌控者',
+      sisyphusModal.tierTitles[5].trim() || '传奇不朽者',
+    ];
+
+    if (sisyphusModal.mode === 'create') {
+      const created: SisyphusCounterItem = {
+        id: generateId('sis'),
+        title: sisyphusModal.title.trim(),
+        unit: sisyphusModal.unit.trim() || '个',
+        pillar: sisyphusModal.pillar,
+        totalCount: 0,
+        tierTitles: cleanedTitles,
+      };
+      setSisyphusItems((prev) => [...prev, created]);
+      setSisyphusModal(null);
+      showToast(`已添加西西弗斯累计项「${created.title}」`);
+    } else if (sisyphusModal.mode === 'edit' && sisyphusModal.id) {
+      setSisyphusItems((prev) =>
+        prev.map((item) =>
+          item.id === sisyphusModal.id
+            ? {
+                ...item,
+                title: sisyphusModal.title.trim(),
+                unit: sisyphusModal.unit.trim() || item.unit,
+                pillar: sisyphusModal.pillar,
+                tierTitles: cleanedTitles,
+              }
+            : item
+        )
+      );
+      setSisyphusModal(null);
+      showToast('西西弗斯项目已更新');
+    }
+  };
+
   /** 手动上下移动“教授的每日作业”顺序 */
   const handleMoveHomeworkOrder = async (taskId: string, direction: 'up' | 'down') => {
     const sorted = [...dailyHomeworkTasks].sort(
@@ -844,8 +1270,8 @@ export function App() {
     if (!editingTarget || !editingTarget.title.trim()) return;
 
     const todayStr = toLocalDateKey(Date.now());
-    const newReward = 30 + editingTarget.difficulty;
     const newMinutes = Math.max(1, editingTarget.minutes);
+    const newReward = calculateTaskReward(editingTarget.difficulty, newMinutes);
 
     if (editingTarget.kind === 'db_task') {
       const existingTask = tasks.find((t) => t.id === editingTarget.id);
@@ -912,7 +1338,10 @@ export function App() {
       if (!wasCompletedToday && editingTarget.isCompleted) {
         const updatedTask = await db.tasks.get(existingTask.id);
         if (updatedTask) {
-          await completeTaskAndReward(updatedTask);
+          await completeTaskAndReward(updatedTask, {
+            actualDurationSec: newMinutes * 60,
+            overrideReward: newReward,
+          });
         }
         setEditingTarget(null);
         return;
@@ -963,7 +1392,10 @@ export function App() {
         };
         await db.tasks.add(createdTask);
         if (editingTarget.isCompleted) {
-          await completeTaskAndReward(createdTask);
+          await completeTaskAndReward(createdTask, {
+            actualDurationSec: newMinutes * 60,
+            overrideReward: newReward,
+          });
         } else {
           await reloadAllData();
         }
@@ -1129,13 +1561,14 @@ export function App() {
       }
     );
     setProjects(INITIAL_PROJECTS);
+    setSisyphusItems(INITIAL_SISYPHUS_ITEMS);
     setLanguageSteles(INITIAL_LANGUAGES);
     setSixSteles(INITIAL_STELES);
     await reloadAllData();
     showToast('已重置为御幸 遥 · 一周目初始状态（全部归零）');
   };
 
-  /** 「四分五裂」魔法拆解（切分为新的 5 分钟微启动切片） */
+  /** 「四分五裂」魔法拆解 */
   const handleDiffindoSplit = (projectId: string) => {
     setProjects((prev) =>
       prev.map((p) => {
@@ -1163,7 +1596,7 @@ export function App() {
     showToast('四分五裂！已将大目标切分为新的 5 分钟微启动切片');
   };
 
-  /** 手动往主线项目添加切片（默认 5 分钟） */
+  /** 手动往主线项目添加切片 */
   const handleManualAddSlice = (projectId: string) => {
     const text = (newSliceInputByProject[projectId] || '').trim();
     if (!text) {
@@ -1245,8 +1678,8 @@ export function App() {
 
     if (createTab === 'task') {
       if (!formActionTitle.trim()) return;
-      const reward = 30 + formDifficulty;
       const minutes = Math.max(1, formMinutes);
+      const reward = calculateTaskReward(formDifficulty, minutes);
 
       if (formSectionGroup === 'main_slice') {
         const targetProj =
@@ -1299,7 +1732,7 @@ export function App() {
       setFormActionTitle('');
       setFormNote('');
       setShowCreateModal(false);
-      showToast('已写入羊皮纸卷轴');
+      showToast(`已写入羊皮纸卷轴（预计奖励 +${reward}）`);
       return;
     }
 
@@ -1327,7 +1760,7 @@ export function App() {
       setShowCreateModal(false);
       setBottomTab('guide');
       setGuideSubTab('projects');
-      showToast('新主线项目已创建（默认 5 分钟切片）');
+      showToast('新主线项目已创建');
       return;
     }
 
@@ -1367,7 +1800,7 @@ export function App() {
     }
   };
 
-  // ================= 核心派生计算（初始全部严格为 0） =================
+  // ================= 核心派生计算 =================
   const todayKey = toLocalDateKey(nowTs);
   const rolling7Stats = useMemo(
     () => calculateRolling7DayWindow(logs, nowTs),
@@ -1378,6 +1811,7 @@ export function App() {
     [transactions]
   );
 
+  // 总 XP（包含普通任务 + 主线切片 + 西西弗斯每 1 个 = 1 XP）
   const totalXp = useMemo(
     () => logs.reduce((acc, l) => acc + (l.galleonsEarned || 0), 0),
     [logs]
@@ -1435,6 +1869,27 @@ export function App() {
         .filter((t) => !t.archived && t.subCategory === 'side_quest')
         .sort((a, b) => (a.scrollOrder ?? 0) - (b.scrollOrder ?? 0)),
     [tasks]
+  );
+
+  const filteredSisyphusItems = useMemo(
+    () =>
+      sisyphusFilterPillar === 'all'
+        ? sisyphusItems
+        : sisyphusItems.filter((item) => item.pillar === sisyphusFilterPillar),
+    [sisyphusItems, sisyphusFilterPillar]
+  );
+
+  const filteredStoryMilestones = useMemo(
+    () =>
+      selectedStoryYear === 0
+        ? FULL_SEVEN_YEARS_STORY
+        : FULL_SEVEN_YEARS_STORY.filter((m) => m.year === selectedStoryYear),
+    [selectedStoryYear]
+  );
+
+  const nextLockedStory = useMemo(
+    () => FULL_SEVEN_YEARS_STORY.find((m) => houseCupPoints < m.requiredPoints) ?? null,
+    [houseCupPoints]
   );
 
   const pillarStats = useMemo(() => {
@@ -1558,7 +2013,7 @@ export function App() {
               <div className="mt-3.5 flex items-center justify-between border-t border-slate-800/80 pt-3 text-xs">
                 <div className="flex items-center gap-1.5 text-sky-300/90">
                   <Flame className="h-3.5 w-3.5 text-sky-400" />
-                  <span>今日魔力池 {todayMana}/350</span>
+                  <span>今日魔力池 {todayMana}/500</span>
                 </div>
 
                 <div className="flex items-center gap-2">
@@ -1609,7 +2064,7 @@ export function App() {
               </div>
             </section>
 
-            {/* 区块 A：主线迷雾切片（默认 5 分钟专注 + 左侧小圆圈直接打卡） */}
+            {/* 区块 A：主线迷雾切片 */}
             <section className="rounded-2xl border border-slate-800/90 bg-[#131722]/90 p-4">
               <div
                 onClick={() => setCollapseMainSlices(!collapseMainSlices)}
@@ -1621,7 +2076,9 @@ export function App() {
                   </span>
                   <div>
                     <h2 className="text-sm font-semibold text-stone-100">主线迷雾切片</h2>
-                    <p className="text-[11px] text-slate-400">每个项目只显形一片 5 分钟</p>
+                    <p className="text-[11px] text-slate-400">
+                      难度权重优先 + 兼容 5m 启动与 2h+ Zone 2 长训
+                    </p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 text-xs text-slate-400">
@@ -1638,7 +2095,7 @@ export function App() {
                 <div className="mt-3.5 space-y-2.5">
                   {visibleMainSlices.map(({ project, slice, hiddenFogCount }) => {
                     const pCfg = PILLAR_CONFIG[project.pillar];
-                    const reward = 30 + slice.difficulty;
+                    const reward = calculateTaskReward(slice.difficulty, slice.minutes);
 
                     const openSliceEditor = () =>
                       setEditingTarget({
@@ -1725,7 +2182,7 @@ export function App() {
               )}
             </section>
 
-            {/* 区块 B：教授的每日作业（默认 1 分钟极简微启动 + 支持手动上下排序） */}
+            {/* 区块 B：教授的每日作业 */}
             <section className="rounded-2xl border border-slate-800/90 bg-[#131722]/90 p-4">
               <div
                 onClick={() => setCollapseHomework(!collapseHomework)}
@@ -1765,12 +2222,12 @@ export function App() {
                       : null;
 
                     const inferredDiff: 5 | 15 | 30 =
-                      task.galleonReward >= 55 ? 30 : task.galleonReward >= 40 ? 15 : 5;
-                    // 每日作业默认 1 分钟（60秒），若用户手动改过其他分钟数则尊重自定义值
+                      task.galleonReward >= 130 ? 30 : task.galleonReward >= 65 ? 15 : 5;
                     const displayMinutes =
                       task.defaultDurationSec && task.defaultDurationSec !== 900
                         ? Math.max(1, Math.round(task.defaultDurationSec / 60))
                         : 1;
+                    const dynamicReward = calculateTaskReward(inferredDiff, displayMinutes);
 
                     const openTaskEditor = () =>
                       setEditingTarget({
@@ -1810,7 +2267,6 @@ export function App() {
 
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex flex-1 items-center gap-2.5 pr-1">
-                            {/* 上下移动顺序控制按钮 */}
                             <div className="flex flex-col gap-0.5 text-slate-500">
                               <button
                                 onClick={() => handleMoveHomeworkOrder(task.id, 'up')}
@@ -1830,7 +2286,6 @@ export function App() {
                               </button>
                             </div>
 
-                            {/* 左侧打卡状态圆圈 */}
                             <button
                               onClick={() => {
                                 if (doneToday) {
@@ -1838,6 +2293,7 @@ export function App() {
                                 } else {
                                   completeTaskAndReward(task, {
                                     actualDurationSec: displayMinutes * 60,
+                                    overrideReward: dynamicReward,
                                   });
                                 }
                               }}
@@ -1876,9 +2332,7 @@ export function App() {
                                 </span>
                                 <span>难度 {inferredDiff}</span>
                                 <span>◎ {displayMinutes}m</span>
-                                <span className="text-amber-300/90">
-                                  +{task.galleonReward}
-                                </span>
+                                <span className="text-amber-300/90">+{dynamicReward}</span>
                                 {nonResetStat.totalCompletions > 0 && (
                                   <span className="text-emerald-400/80">
                                     · 累计 {nonResetStat.totalCompletions} 次
@@ -1913,7 +2367,7 @@ export function App() {
               )}
             </section>
 
-            {/* 区块 C：城堡奇遇支线（默认 1 分钟极简微启动） */}
+            {/* 区块 C：城堡奇遇支线 */}
             <section className="rounded-2xl border border-slate-800/90 bg-[#131722]/90 p-4">
               <div
                 onClick={() => setCollapseSideQuests(!collapseSideQuests)}
@@ -1925,7 +2379,7 @@ export function App() {
                   </span>
                   <div>
                     <h2 className="text-sm font-semibold text-stone-100">城堡奇遇支线</h2>
-                    <p className="text-[11px] text-slate-400">一次性琐事，1 分钟顺手就清</p>
+                    <p className="text-[11px] text-slate-400">一次性琐事，顺手就清</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 text-xs text-slate-400">
@@ -1952,6 +2406,9 @@ export function App() {
                         sq.defaultDurationSec && sq.defaultDurationSec !== 900
                           ? Math.max(1, Math.round(sq.defaultDurationSec / 60))
                           : 1;
+                      const inferredDiff: 5 | 15 | 30 =
+                        sq.galleonReward >= 130 ? 30 : sq.galleonReward >= 65 ? 15 : 5;
+                      const sqReward = calculateTaskReward(inferredDiff, sqMinutes);
 
                       const openSqEditor = () =>
                         setEditingTarget({
@@ -1960,7 +2417,7 @@ export function App() {
                           title: sq.title,
                           sectionGroup: 'side_quest',
                           pillar: sq.pillar,
-                          difficulty: 5,
+                          difficulty: inferredDiff,
                           minutes: sqMinutes,
                           unlockAfterTaskId: sq.unlockAfterTaskId || '',
                           isCompleted: doneToday,
@@ -1979,6 +2436,7 @@ export function App() {
                                 } else {
                                   completeTaskAndReward(sq, {
                                     actualDurationSec: sqMinutes * 60,
+                                    overrideReward: sqReward,
                                   });
                                 }
                               }}
@@ -2006,8 +2464,9 @@ export function App() {
                                 >
                                   {pCfg.shortName}
                                 </span>
+                                <span>难度 {inferredDiff}</span>
                                 <span>◎ {sqMinutes}m</span>
-                                <span className="text-amber-300/90">+{sq.galleonReward}</span>
+                                <span className="text-amber-300/90">+{sqReward}</span>
                               </div>
                             </div>
                           </div>
@@ -2036,21 +2495,22 @@ export function App() {
         )}
 
         {/* =====================================================================
-            板块 2：指南（实战指南书 · 主线拆解 & 七语石碑）
+            板块 2：指南（主线拆解 · 西西弗斯 · 七语石碑）
            ===================================================================== */}
         {bottomTab === 'guide' && (
           <div className="space-y-5">
             <div>
               <p className="text-xs tracking-wider text-amber-400/80">实战指南书</p>
               <h1 className="mt-1 font-serif text-2xl font-bold text-stone-100">
-                主线项目与拆解
+                主线拆解 · 西西弗斯 · 七语
               </h1>
               <p className="mt-1 text-xs text-slate-400">
-                把大目标切成 5 分钟的物理启动动作，点击任意切片可编辑所有属性或改回未完成。
+                切分大目标、推石累计微动作、倍增晋级七门语言石碑。
               </p>
             </div>
 
-            <div className="grid grid-cols-2 rounded-full border border-slate-800 bg-[#131722] p-1">
+            {/* 顶部三段胶囊切换：主线拆解 / 西西弗斯 / 七语石碑 */}
+            <div className="grid grid-cols-3 rounded-full border border-slate-800 bg-[#131722] p-1">
               <button
                 onClick={() => setGuideSubTab('projects')}
                 className={`rounded-full py-2 text-xs font-semibold transition ${
@@ -2060,6 +2520,16 @@ export function App() {
                 }`}
               >
                 主线拆解
+              </button>
+              <button
+                onClick={() => setGuideSubTab('sisyphus')}
+                className={`rounded-full py-2 text-xs font-semibold transition ${
+                  guideSubTab === 'sisyphus'
+                    ? 'bg-gradient-to-r from-[#f3d078] to-[#b88930] text-slate-950 shadow'
+                    : 'text-slate-400 hover:text-stone-200'
+                }`}
+              >
+                西西弗斯
               </button>
               <button
                 onClick={() => setGuideSubTab('languages')}
@@ -2073,7 +2543,8 @@ export function App() {
               </button>
             </div>
 
-            {guideSubTab === 'projects' ? (
+            {/* 子标签 1：主线拆解 */}
+            {guideSubTab === 'projects' && (
               <div className="space-y-4">
                 <button
                   onClick={() => {
@@ -2131,6 +2602,7 @@ export function App() {
                             !sl.completed &&
                             firstUncompletedIdx !== -1 &&
                             index > firstUncompletedIdx;
+                          const slReward = calculateTaskReward(sl.difficulty, sl.minutes);
 
                           const openSliceEdit = () =>
                             setEditingTarget({
@@ -2168,7 +2640,7 @@ export function App() {
                                     {sl.title}
                                   </p>
                                   <p className="mt-0.5 text-[10px] text-slate-500">
-                                    难度 {sl.difficulty} · {sl.minutes}m ·{' '}
+                                    难度 {sl.difficulty} · {sl.minutes}m · 奖励 +{slReward} ·{' '}
                                     {sl.completed
                                       ? '已完成（点击可改回未完成）'
                                       : isCurrentRevealed
@@ -2250,13 +2722,229 @@ export function App() {
                   );
                 })}
               </div>
-            ) : (
+            )}
+
+            {/* 子标签 2：西西弗斯（按个数累计、仅获得 XP、每 100 个解锁六阶称号） */}
+            {guideSubTab === 'sisyphus' && (
+              <div className="space-y-4">
+                <div className="rounded-2xl border border-slate-800/90 bg-[#131722] p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-sm font-semibold text-stone-100">
+                        西西弗斯推石 · 按个数定量累积
+                      </h2>
+                      <p className="mt-0.5 text-[11px] text-slate-400">
+                        每完成 1 个增加 +1 XP（不计加隆），每满 100 个解锁新等阶称号
+                      </p>
+                    </div>
+                    <button
+                      onClick={() =>
+                        setSisyphusModal({
+                          mode: 'create',
+                          title: '',
+                          unit: '个',
+                          pillar: 'athletics',
+                          tierTitles: [
+                            '青铜初行者',
+                            '白银坚持者',
+                            '黄金精进者',
+                            '秘银苦行者',
+                            '贤者掌控者',
+                            '传奇不朽者',
+                          ],
+                        })
+                      }
+                      className="rounded-full border border-amber-500/40 bg-amber-950/30 px-3 py-1.5 text-xs font-medium text-amber-300 hover:bg-amber-900/40"
+                    >
+                      + 新建西西弗斯项目
+                    </button>
+                  </div>
+
+                  {/* 按人生属性筛选标签 */}
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    <button
+                      onClick={() => setSisyphusFilterPillar('all')}
+                      className={`rounded-full px-2.5 py-1 text-[11px] transition ${
+                        sisyphusFilterPillar === 'all'
+                          ? 'bg-amber-400 font-semibold text-slate-950'
+                          : 'bg-slate-800/80 text-slate-400 hover:text-stone-200'
+                      }`}
+                    >
+                      全部属性
+                    </button>
+                    {(Object.keys(PILLAR_CONFIG) as LifePillar[]).map((p) => (
+                      <button
+                        key={p}
+                        onClick={() => setSisyphusFilterPillar(p)}
+                        className={`rounded-full px-2.5 py-1 text-[11px] transition ${
+                          sisyphusFilterPillar === p
+                            ? 'bg-amber-400 font-semibold text-slate-950'
+                            : 'bg-slate-800/80 text-slate-400 hover:text-stone-200'
+                        }`}
+                      >
+                        {PILLAR_CONFIG[p].shortName}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  {filteredSisyphusItems.map((item) => {
+                    const pCfg = PILLAR_CONFIG[item.pillar];
+                    const tierInfo = calculateSisyphusTier(item.totalCount);
+                    const unlockedCustomTitle =
+                      tierInfo.tierIndex > 0
+                        ? item.tierTitles[tierInfo.tierIndex - 1]
+                        : '尚未解锁首阶称号';
+                    const nextCustomTitle =
+                      tierInfo.tierIndex < 6
+                        ? item.tierTitles[tierInfo.tierIndex]
+                        : '已登顶传奇';
+
+                    return (
+                      <div
+                        key={item.id}
+                        className="rounded-2xl border border-slate-800/90 bg-[#131722] p-4"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h3 className="text-sm font-semibold text-stone-100">
+                                {item.title}
+                              </h3>
+                              <span
+                                className={`rounded border px-1.5 py-0.2 text-[10px] ${pCfg.tagStyle}`}
+                              >
+                                {pCfg.shortName}
+                              </span>
+                              <span
+                                className={`rounded px-2 py-0.5 text-[10px] font-medium ${
+                                  tierInfo.tierIndex > 0
+                                    ? 'bg-amber-950/70 text-amber-300'
+                                    : 'bg-slate-800 text-slate-400'
+                                }`}
+                              >
+                                {tierInfo.tierName} · {unlockedCustomTitle}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-[11px] text-slate-400">
+                              总累计 <span className="font-mono font-bold text-amber-300">{item.totalCount}</span> {item.unit}（+{item.totalCount} XP） · 下一阶 {tierInfo.nextMilestone} {item.unit}解锁「{nextCustomTitle}」
+                            </p>
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-2">
+                            <button
+                              onClick={() =>
+                                setSisyphusModal({
+                                  mode: 'edit',
+                                  id: item.id,
+                                  title: item.title,
+                                  unit: item.unit,
+                                  pillar: item.pillar,
+                                  tierTitles: [...item.tierTitles] as [
+                                    string,
+                                    string,
+                                    string,
+                                    string,
+                                    string,
+                                    string,
+                                  ],
+                                })
+                              }
+                              title="编辑项目名称、属性与六阶称号"
+                              className="rounded p-1 text-slate-500 hover:bg-slate-800 hover:text-amber-300"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              onClick={() =>
+                                setSisyphusItems((prev) =>
+                                  prev.filter((s) => s.id !== item.id)
+                                )
+                              }
+                              title="删除项目"
+                              className="rounded p-1 text-slate-600 hover:bg-slate-800 hover:text-rose-400"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* 当前百次进度条 */}
+                        <div className="mt-3">
+                          <div className="flex justify-between text-[10px] text-slate-400">
+                            <span>当前百次冲刺进度</span>
+                            <span className="font-mono">
+                              {tierInfo.progressInHundred} / 100 {item.unit} ({tierInfo.progressInHundred}%)
+                            </span>
+                          </div>
+                          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-300"
+                              style={{ width: `${tierInfo.progressInHundred}%` }}
+                            />
+                          </div>
+                        </div>
+
+                        {/* 快捷计数 +1 / +5 / +10 以及自定义数字填写 */}
+                        <div className="mt-3.5 flex flex-wrap items-center gap-2">
+                          {[1, 5, 10].map((step) => (
+                            <button
+                              key={step}
+                              onClick={() => handleAddSisyphusCount(item.id, step)}
+                              className="rounded-full border border-sky-500/40 bg-sky-950/50 px-3 py-1 text-xs font-medium text-sky-300 transition hover:bg-sky-900/70"
+                            >
+                              +{step}
+                            </button>
+                          ))}
+
+                          <div className="flex flex-1 items-center gap-1.5">
+                            <input
+                              type="number"
+                              min={1}
+                              max={9999}
+                              placeholder="自定义个数"
+                              value={sisyphusCustomInputs[item.id] || ''}
+                              onChange={(e) =>
+                                setSisyphusCustomInputs((prev) => ({
+                                  ...prev,
+                                  [item.id]: e.target.value,
+                                }))
+                              }
+                              className="w-24 rounded-lg border border-slate-800 bg-[#0f131c] px-2.5 py-1 text-xs text-stone-100 placeholder:text-slate-600 focus:border-amber-500/50 focus:outline-none"
+                            />
+                            <button
+                              onClick={() => {
+                                const val = Number(sisyphusCustomInputs[item.id]);
+                                if (val > 0) {
+                                  handleAddSisyphusCount(item.id, val);
+                                  setSisyphusCustomInputs((prev) => ({
+                                    ...prev,
+                                    [item.id]: '',
+                                  }));
+                                } else {
+                                  showToast('请先输入有效的正整数');
+                                }
+                              }}
+                              className="rounded-lg border border-amber-500/40 bg-amber-950/40 px-2.5 py-1 text-xs font-medium text-amber-300 hover:bg-amber-900/60"
+                            >
+                              记入
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* 子标签 3：七语石碑（倍增晋级：5 -> 10 -> 20 -> 40 -> 80...，百分比进度条） */}
+            {guideSubTab === 'languages' && (
               <div className="space-y-3">
                 {languageSteles.map((item) => {
-                  const pct = Math.min(
-                    100,
-                    Math.round((item.sessionsCompleted / item.targetSessions) * 100)
-                  );
+                  const lvlInfo = calculateLanguageSteleLevel(item.sessionsCompleted);
+
                   return (
                     <div
                       key={item.id}
@@ -2268,28 +2956,33 @@ export function App() {
                             {item.code}
                           </div>
                           <div>
-                            <h3 className="text-sm font-semibold text-stone-100">
-                              {item.lang}
-                            </h3>
-                            <p className="text-[11px] text-slate-400">
-                              {item.sessionsCompleted > 0
-                                ? `已点亮 ${item.sessionsCompleted} 次`
-                                : item.levelLabel}{' '}
-                              · {item.recentNote}
+                            <div className="flex items-center gap-2">
+                              <h3 className="text-sm font-semibold text-stone-100">
+                                {item.lang}
+                              </h3>
+                              <span className="rounded-full border border-amber-500/40 bg-amber-950/40 px-2 py-0.5 font-mono text-[11px] font-semibold text-amber-300">
+                                Lv.{lvlInfo.level}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 text-[11px] text-slate-400">
+                              {item.levelLabel} · 历史总切片 {item.sessionsCompleted}
                             </p>
                           </div>
                         </div>
 
                         <button
                           onClick={async () => {
+                            const nextTotal = item.sessionsCompleted + 1;
+                            const nextLvl = calculateLanguageSteleLevel(nextTotal);
                             setLanguageSteles((prev) =>
                               prev.map((l) =>
                                 l.id === item.id
-                                  ? { ...l, sessionsCompleted: l.sessionsCompleted + 1 }
+                                  ? { ...l, sessionsCompleted: nextTotal }
                                   : l
                               )
                             );
                             const now = Date.now();
+                            const sliceReward = calculateTaskReward(15, 5);
                             await db.logs.add({
                               id: generateId('log'),
                               taskId: item.id,
@@ -2298,35 +2991,46 @@ export function App() {
                               startedAt: now - 300000,
                               completedAt: now,
                               actualDurationSec: 300,
-                              galleonsEarned: 35,
+                              galleonsEarned: sliceReward,
                               sealTriggered: true,
                             });
                             await db.transactions.add({
                               id: generateId('tx'),
                               type: 'earn_task',
-                              amount: 35,
+                              amount: sliceReward,
                               referenceId: item.id,
-                              description: `七语石碑 · ${item.lang} 5分钟`,
+                              description: `七语石碑 · ${item.lang}（Lv.${nextLvl.level}）`,
                               timestamp: now,
                             });
                             await reloadAllData();
-                            triggerWaxSeal(`${item.lang} · 5m`, 35, 35);
+                            triggerWaxSeal(
+                              `${item.lang} · Lv.${nextLvl.level} (${nextLvl.currentInLevel}/${nextLvl.targetForLevel})`,
+                              sliceReward,
+                              sliceReward
+                            );
                           }}
                           className="rounded-full border border-sky-500/40 bg-sky-950/60 px-3 py-1 text-xs text-sky-300 hover:bg-sky-900"
                         >
-                          +5m 打卡
+                          +1 切片
                         </button>
                       </div>
 
                       <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
                         <div
-                          className="h-full rounded-full bg-gradient-to-r from-sky-500 to-amber-300"
-                          style={{ width: `${pct}%` }}
+                          className="h-full rounded-full bg-gradient-to-r from-sky-500 to-amber-300 transition-all duration-300"
+                          style={{ width: `${lvlInfo.percentage}%` }}
                         />
                       </div>
                       <div className="mt-1.5 flex justify-between text-[11px] text-slate-400">
-                        <span>累计 {item.sessionsCompleted} 个 5 分钟切片</span>
-                        <span>目标 {item.targetSessions} 切片</span>
+                        <span>
+                          Lv.{lvlInfo.level} 当前晋级进度：
+                          <strong className="ml-1 font-mono text-amber-300">
+                            {lvlInfo.currentInLevel}/{lvlInfo.targetForLevel}
+                          </strong>
+                        </span>
+                        <span className="font-mono text-sky-300">
+                          {lvlInfo.percentage}%（下一阶目标 {lvlInfo.targetForLevel * 2} 切片）
+                        </span>
                       </div>
                     </div>
                   );
@@ -2337,17 +3041,17 @@ export function App() {
         )}
 
         {/* =====================================================================
-            板块 3：城堡（剧情 / 有求必应屋 / 霍格莫德可编辑商店）
+            板块 3：城堡（完整一至七年级剧情 / 有求必应屋 / 霍格莫德可编辑商店）
            ===================================================================== */}
         {bottomTab === 'castle' && (
           <div className="space-y-5">
             <div>
-              <p className="text-xs tracking-wider text-amber-400/80">1991 · 一年级</p>
+              <p className="text-xs tracking-wider text-amber-400/80">1991 – 1998 · 完整七学年</p>
               <h1 className="mt-1 font-serif text-2xl font-bold text-stone-100">
                 城堡与猫头鹰信箱
               </h1>
               <p className="mt-1 text-xs text-slate-400">
-                学院分驱动剧情推进。每一次微小的完成，都会让 1991 年往前一点。
+                学院分驱动七年电影全线剧情推进。每一次微小的完成，都会推动史诗向前。
               </p>
             </div>
 
@@ -2360,7 +3064,7 @@ export function App() {
                     : 'text-slate-400 hover:text-stone-200'
                 }`}
               >
-                剧情
+                七年剧情
               </button>
               <button
                 onClick={() => setCastleSubTab('room')}
@@ -2388,24 +3092,63 @@ export function App() {
               <div className="space-y-4">
                 <div className="rounded-2xl border border-slate-800/90 bg-[#131722] p-4">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-stone-200">学院杯进度</span>
+                    <span className="font-medium text-stone-200">
+                      七学年总学院杯进度（已解锁{' '}
+                      {
+                        FULL_SEVEN_YEARS_STORY.filter(
+                          (m) => houseCupPoints >= m.requiredPoints
+                        ).length
+                      }
+                      /{FULL_SEVEN_YEARS_STORY.length} 幕）
+                    </span>
                     <span className="font-semibold text-amber-300">{houseCupPoints} 分</span>
                   </div>
                   <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
                     <div
                       className="h-full rounded-full bg-gradient-to-r from-amber-600 to-yellow-300"
                       style={{
-                        width: `${Math.min(100, (houseCupPoints / 300) * 100)}%`,
+                        width: `${Math.min(100, (houseCupPoints / 12500) * 100)}%`,
                       }}
                     />
                   </div>
                   <p className="mt-2 text-[11px] text-slate-400">
-                    距离「万圣节的巨怪」还差 {Math.max(0, 300 - houseCupPoints)} 分
+                    {nextLockedStory
+                      ? `距离下一幕「${nextLockedStory.title}」（${nextLockedStory.yearTitle}）还差 ${
+                          nextLockedStory.requiredPoints - houseCupPoints
+                        } 分`
+                      : '🎉 已解锁霍格沃茨一至七年级全部电影剧情！'}
                   </p>
                 </div>
 
+                {/* 按学年筛选标签（全部 / 一年级 ~ 七年级） */}
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    onClick={() => setSelectedStoryYear(0)}
+                    className={`rounded-full px-3 py-1 text-xs transition ${
+                      selectedStoryYear === 0
+                        ? 'bg-amber-400 font-semibold text-slate-950'
+                        : 'bg-[#131722] text-slate-400 hover:text-stone-200'
+                    }`}
+                  >
+                    全部七年
+                  </button>
+                  {[1, 2, 3, 4, 5, 6, 7].map((yr) => (
+                    <button
+                      key={yr}
+                      onClick={() => setSelectedStoryYear(yr)}
+                      className={`rounded-full px-3 py-1 text-xs transition ${
+                        selectedStoryYear === yr
+                          ? 'bg-amber-400 font-semibold text-slate-950'
+                          : 'bg-[#131722] text-slate-400 hover:text-stone-200'
+                      }`}
+                    >
+                      {['一', '二', '三', '四', '五', '六', '七'][yr - 1]}年级
+                    </button>
+                  ))}
+                </div>
+
                 <div className="space-y-2.5">
-                  {STORY_MILESTONES.map((m) => {
+                  {filteredStoryMilestones.map((m) => {
                     const unlocked = houseCupPoints >= m.requiredPoints;
                     return (
                       <div
@@ -2427,7 +3170,10 @@ export function App() {
                             {unlocked ? m.step : <Lock className="h-3.5 w-3.5" />}
                           </div>
                           <div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="rounded bg-slate-800/90 px-1.5 py-0.5 text-[10px] text-amber-300/90">
+                                {m.yearTitle}
+                              </span>
                               <h3
                                 className={`text-sm font-semibold ${
                                   unlocked ? 'text-stone-100' : 'text-slate-400'
@@ -2439,7 +3185,7 @@ export function App() {
                                 {m.requiredPoints} 分
                               </span>
                             </div>
-                            <p className="mt-0.5 text-[11px] text-slate-500">
+                            <p className="mt-1 text-[11px] text-slate-500">
                               {m.dateAndPlace}
                             </p>
                             {m.note && (
@@ -2475,7 +3221,7 @@ export function App() {
                         </h4>
                         <p className="mt-1 text-xs leading-relaxed text-slate-400">
                           {selectedOwlMail
-                            ? '斯普劳特院长 · 亲爱的御幸 遥：欢迎来到赫奇帕奇！分院帽看中了你脚踏实地、持续耕耘的韧性——无论是把复杂的模型拆成 5 分钟启动切片，还是用 1 分钟推开每日习惯的门。不必追求虚幻的连胜数字，只要开始，整座城堡都会为你亮起灯火。'
+                            ? '斯普劳特院长 · 亲爱的御幸 遥：欢迎来到赫奇帕奇！分院帽看中了你脚踏实地、持续耕耘的韧性——无论是把复杂的模型拆成 5 分钟启动切片，还是在超过两小时的耐力训练中稳步前行。不必追求虚幻的连胜数字，只要推开那扇门，整座城堡七年的画卷都会为你展开。'
                             : '斯普劳特院长 · 亲爱的御幸 遥：欢迎来到赫奇帕奇！分院帽看中了你脚踏实地...（点击展开信件）'}
                         </p>
                       </div>
@@ -2988,7 +3734,7 @@ export function App() {
       </nav>
 
       {/* =====================================================================
-          弹窗 1：魔杖轻点 · 新建底部抽屉（主线默认 5 分钟，每日作业默认 1 分钟）
+          弹窗 1：魔杖轻点 · 新建底部抽屉（支持 1-300 分钟及实时加隆/XP预览）
          ===================================================================== */}
       <AnimatePresence>
         {showCreateModal && (
@@ -3048,7 +3794,7 @@ export function App() {
                     <input
                       type="text"
                       required
-                      placeholder="例：穿上跑鞋，走到楼下门口"
+                      placeholder="例：穿上跑鞋出门 / 150分钟 Zone 2 骑跑长训"
                       value={formActionTitle}
                       onChange={(e) => setFormActionTitle(e.target.value)}
                       className="w-full rounded-xl border border-slate-800 bg-[#171c29] px-3.5 py-2.5 text-stone-100 placeholder:text-slate-600 focus:border-amber-500/60 focus:outline-none"
@@ -3070,7 +3816,6 @@ export function App() {
                           type="button"
                           onClick={() => {
                             setFormSectionGroup(sec.key);
-                            // 切换类型时自动匹配对应的极致启动时长：主线 5 分钟，每日/支线 1 分钟
                             setFormMinutes(sec.key === 'main_slice' ? 5 : 1);
                           }}
                           className={`rounded-full border py-2 text-xs transition ${
@@ -3102,7 +3847,9 @@ export function App() {
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
-                      <label className="mb-1.5 block text-slate-400">难度</label>
+                      <label className="mb-1.5 block text-slate-400">
+                        难度（高权重 · 预计奖励 +{calculateTaskReward(formDifficulty, formMinutes)}）
+                      </label>
                       <div className="grid grid-cols-3 gap-1.5">
                         {(
                           [
@@ -3129,9 +3876,16 @@ export function App() {
 
                     <div>
                       <label className="mb-1.5 block text-slate-400">
-                        微启动专注时长（分钟）
+                        专注时长（支持 1m 微启动至 300m 长训）
                       </label>
-                      <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-[#171c29] px-3 py-1.5">
+                      <div className="flex items-center justify-between gap-1 rounded-xl border border-slate-800 bg-[#171c29] px-2.5 py-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setFormMinutes((m) => Math.max(1, m - 15))}
+                          className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400"
+                        >
+                          -15
+                        </button>
                         <button
                           type="button"
                           onClick={() => setFormMinutes((m) => Math.max(1, m - 1))}
@@ -3139,13 +3893,20 @@ export function App() {
                         >
                           -
                         </button>
-                        <span className="font-mono text-stone-100">{formMinutes} 分钟</span>
+                        <span className="font-mono text-stone-100">{formMinutes}m</span>
                         <button
                           type="button"
-                          onClick={() => setFormMinutes((m) => Math.min(60, m + 1))}
+                          onClick={() => setFormMinutes((m) => Math.min(300, m + 1))}
                           className="h-6 w-6 rounded bg-slate-800 text-stone-300"
                         >
                           +
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFormMinutes((m) => Math.min(300, m + 30))}
+                          className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-amber-300/80"
+                        >
+                          +30
                         </button>
                       </div>
                     </div>
@@ -3389,7 +4150,7 @@ export function App() {
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label className="mb-1.5 block text-slate-400">
-                      难度（决定奖励 +{30 + editingTarget.difficulty} 加隆）
+                      难度（综合奖励 +{calculateTaskReward(editingTarget.difficulty, editingTarget.minutes)} 加隆/XP）
                     </label>
                     <div className="grid grid-cols-3 gap-1.5">
                       {(
@@ -3421,9 +4182,20 @@ export function App() {
 
                   <div>
                     <label className="mb-1.5 block text-slate-400">
-                      专注时长（{editingTarget.minutes} 分钟）
+                      专注时长（1-300 分钟 · 当前 {editingTarget.minutes}m）
                     </label>
-                    <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-[#171c29] px-3 py-1.5">
+                    <div className="flex items-center justify-between gap-1 rounded-xl border border-slate-800 bg-[#171c29] px-2.5 py-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditingTarget((prev) =>
+                            prev ? { ...prev, minutes: Math.max(1, prev.minutes - 15) } : null
+                          )
+                        }
+                        className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400"
+                      >
+                        -15
+                      </button>
                       <button
                         type="button"
                         onClick={() =>
@@ -3436,20 +4208,33 @@ export function App() {
                         -
                       </button>
                       <span className="font-mono text-stone-100">
-                        {editingTarget.minutes} 分钟
+                        {editingTarget.minutes}m
                       </span>
                       <button
                         type="button"
                         onClick={() =>
                           setEditingTarget((prev) =>
                             prev
-                              ? { ...prev, minutes: Math.min(60, prev.minutes + 1) }
+                              ? { ...prev, minutes: Math.min(300, prev.minutes + 1) }
                               : null
                           )
                         }
                         className="h-6 w-6 rounded bg-slate-800 text-stone-300"
                       >
                         +
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditingTarget((prev) =>
+                            prev
+                              ? { ...prev, minutes: Math.min(300, prev.minutes + 30) }
+                              : null
+                          )
+                        }
+                        className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-amber-300/80"
+                      >
+                        +30
                       </button>
                     </div>
                   </div>
@@ -3506,7 +4291,143 @@ export function App() {
       </AnimatePresence>
 
       {/* =====================================================================
-          弹窗 3：霍格莫德商店商品编辑弹窗
+          弹窗 3：西西弗斯新建/编辑弹窗（自定义名称、单位、属性及百次六阶称号）
+         ===================================================================== */}
+      <AnimatePresence>
+        {sisyphusModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-sm sm:items-center sm:p-4"
+          >
+            <motion.form
+              initial={{ y: 24, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 24, opacity: 0 }}
+              onSubmit={handleSaveSisyphusModal}
+              className="max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border border-amber-500/40 bg-[#121621] p-5 shadow-2xl sm:rounded-3xl"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-amber-300">
+                  {sisyphusModal.mode === 'create'
+                    ? '新建西西弗斯累计项目'
+                    : '编辑西西弗斯项目与百次称号'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSisyphusModal(null)}
+                  className="flex h-7 w-7 items-center justify-center rounded-full border border-slate-700 text-slate-400"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              <div className="mt-4 space-y-3 text-xs">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div className="sm:col-span-2">
+                    <label className="mb-1 block text-slate-400">活动名称</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="例如：俯卧撑 / 悬挂举腿 / 速写线稿 / 韩语造句"
+                      value={sisyphusModal.title}
+                      onChange={(e) =>
+                        setSisyphusModal((prev) =>
+                          prev ? { ...prev, title: e.target.value } : null
+                        )
+                      }
+                      className="w-full rounded-xl border border-slate-800 bg-[#171c29] px-3.5 py-2.5 text-stone-100 focus:border-amber-500/60 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-slate-400">计数单位</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="个 / 次 / 句 / 页"
+                      value={sisyphusModal.unit}
+                      onChange={(e) =>
+                        setSisyphusModal((prev) =>
+                          prev ? { ...prev, unit: e.target.value } : null
+                        )
+                      }
+                      className="w-full rounded-xl border border-slate-800 bg-[#171c29] px-3.5 py-2.5 text-stone-100"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-slate-400">所属人生属性</label>
+                  <select
+                    value={sisyphusModal.pillar}
+                    onChange={(e) =>
+                      setSisyphusModal((prev) =>
+                        prev
+                          ? { ...prev, pillar: e.target.value as LifePillar }
+                          : null
+                      )
+                    }
+                    className="w-full rounded-xl border border-slate-800 bg-[#171c29] px-3.5 py-2.5 text-stone-100"
+                  >
+                    {(Object.keys(PILLAR_CONFIG) as LifePillar[]).map((p) => (
+                      <option key={p} value={p}>
+                        {PILLAR_CONFIG[p].fullName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="border-t border-slate-800/80 pt-2">
+                  <p className="mb-2 text-amber-300/90">
+                    自定义每完成 100 单位解锁的六阶专属称号：
+                  </p>
+                  <div className="space-y-2">
+                    {[0, 1, 2, 3, 4, 5].map((idx) => (
+                      <div key={idx} className="flex items-center gap-2">
+                        <span className="w-24 shrink-0 rounded bg-slate-800/90 py-1.5 text-center text-[11px] font-medium text-amber-200">
+                          {(idx + 1) * 100} · {STAGE_NAMES[idx + 1]}
+                        </span>
+                        <input
+                          type="text"
+                          required
+                          placeholder={`输入累计 ${(idx + 1) * 100} 时解锁的称号...`}
+                          value={sisyphusModal.tierTitles[idx]}
+                          onChange={(e) => {
+                            const nextTitles = [...sisyphusModal.tierTitles] as [
+                              string,
+                              string,
+                              string,
+                              string,
+                              string,
+                              string,
+                            ];
+                            nextTitles[idx] = e.target.value;
+                            setSisyphusModal((prev) =>
+                              prev ? { ...prev, tierTitles: nextTitles } : null
+                            );
+                          }}
+                          className="flex-1 rounded-xl border border-slate-800 bg-[#171c29] px-3 py-2 text-stone-100 placeholder:text-slate-600 focus:border-amber-500/60 focus:outline-none"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                className="mt-5 w-full rounded-xl bg-gradient-to-r from-[#b89747] to-[#8f712c] py-3 text-xs font-bold tracking-wider text-slate-950 shadow-lg transition hover:brightness-110"
+              >
+                {sisyphusModal.mode === 'create' ? '创建西西弗斯项目' : '保存项目修改'}
+              </button>
+            </motion.form>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* =====================================================================
+          弹窗 4：霍格莫德商店商品编辑弹窗
          ===================================================================== */}
       <AnimatePresence>
         {editingWish && (
@@ -3591,7 +4512,7 @@ export function App() {
       </AnimatePresence>
 
       {/* =====================================================================
-          弹窗 4：自定义六阶成就石碑弹窗
+          弹窗 5：自定义六阶成就石碑弹窗
          ===================================================================== */}
       <AnimatePresence>
         {steleModal && (
@@ -3726,7 +4647,7 @@ export function App() {
       </AnimatePresence>
 
       {/* =====================================================================
-          弹窗 5：微启动专注结界倒计时浮层（主线 5 分钟 / 每日 1 分钟）
+          弹窗 6：微启动专注结界倒计时浮层
          ===================================================================== */}
       <AnimatePresence>
         {((activeSession && activeTimerTask && timerDisplay) || activeSliceOverlay) && (
@@ -3740,7 +4661,7 @@ export function App() {
               <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-950/40 px-3 py-1 text-xs text-amber-300">
                 <Timer className="h-3.5 w-3.5" />
                 {activeSliceOverlay
-                  ? `${activeSliceOverlay.durationMinutes} 分钟微启动结界`
+                  ? `${activeSliceOverlay.durationMinutes} 分钟专注结界`
                   : `${Math.max(1, Math.round((activeSession?.targetDurationSec ?? 60) / 60))} 分钟极简微启动`}
               </span>
 
@@ -3843,7 +4764,7 @@ export function App() {
       </AnimatePresence>
 
       {/* =====================================================================
-          弹窗 6：1.2 秒深红火漆印章盖章动效
+          弹窗 7：1.2 秒深红火漆印章盖章动效
          ===================================================================== */}
       <AnimatePresence>
         {waxSealFeedback && (
