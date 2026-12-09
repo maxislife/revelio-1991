@@ -71,7 +71,7 @@ interface MainProjectSlice {
   id: string;
   title: string;
   difficulty: 5 | 15 | 30;
-  minutes: number;
+  minutes: number; // 主线默认 5 分钟
   completed: boolean;
 }
 
@@ -99,10 +99,10 @@ interface SixStageStele {
   title: string;
   subtitle: string;
   stage: number; // 0=未启程, 1=青铜, 2=白银, 3=黄金, 4=秘银, 5=贤者, 6=传奇
-  stageGoals: [string, string, string, string, string, string]; // 对应 1~6 阶各自的挑战目标
+  stageGoals: [string, string, string, string, string, string];
 }
 
-/** 统一编辑对象（兼容普通任务/作业/支线 与 主线项目切片） */
+/** 统一编辑对象（专注时长粒度为 1 分钟） */
 interface EditingTarget {
   kind: 'db_task' | 'project_slice';
   id: string;
@@ -111,7 +111,7 @@ interface EditingTarget {
   sectionGroup: TaskSectionGroup;
   pillar: LifePillar;
   difficulty: 5 | 15 | 30;
-  blocks: number; // 15分钟倍数
+  minutes: number; // 直接以分钟为单位（主线默认 5，每日作业默认 1）
   unlockAfterTaskId: string;
   isCompleted: boolean;
 }
@@ -170,20 +170,20 @@ const INITIAL_PROJECTS: MainProject[] = [
     id: 'proj-finance-model',
     title: '金融估值建模体系',
     pillar: 'finance',
-    subtitle: '从第一行假设开始，搭一套属于自己的模型。',
+    subtitle: '从第一行假设开始，每次只需启动 5 分钟。',
     slices: [
       {
         id: 'sl-1',
         title: '打开模型，只填第一行营收假设',
         difficulty: 15,
-        minutes: 15,
+        minutes: 5,
         completed: false,
       },
       {
         id: 'sl-2',
         title: '把行业数据贴进第二张表',
         difficulty: 15,
-        minutes: 15,
+        minutes: 5,
         completed: false,
       },
     ],
@@ -192,27 +192,27 @@ const INITIAL_PROJECTS: MainProject[] = [
     id: 'proj-triathlon-703',
     title: '铁人三项 70.3 备赛',
     pillar: 'athletics',
-    subtitle: '把训练拆成可以立刻穿鞋出门的 15 分钟。',
+    subtitle: '把训练拆成可以立刻穿鞋出门的 5 分钟。',
     slices: [
       {
         id: 'sl-3',
         title: '穿上跑鞋，走到楼下门口',
         difficulty: 5,
-        minutes: 15,
+        minutes: 5,
         completed: false,
       },
       {
         id: 'sl-4',
-        title: '慢跑 15 分钟，不看配速',
+        title: '轻松热身慢跑 5 分钟，不看配速',
         difficulty: 15,
-        minutes: 15,
+        minutes: 5,
         completed: false,
       },
       {
         id: 'sl-5',
         title: '记录今天的心率与体感',
         difficulty: 5,
-        minutes: 15,
+        minutes: 5,
         completed: false,
       },
     ],
@@ -227,7 +227,7 @@ const INITIAL_LANGUAGES: LanguageStele[] = [
     levelLabel: '未启程 · 待点亮',
     sessionsCompleted: 0,
     targetSessions: 30,
-    recentNote: 'FSI 句型跟读 + 港剧原声切片',
+    recentNote: 'FSI 句型跟读 + 港剧原声 5 分钟切片',
   },
   {
     id: 'lang-kor',
@@ -236,7 +236,7 @@ const INITIAL_LANGUAGES: LanguageStele[] = [
     levelLabel: '未启程 · 待点亮',
     sessionsCompleted: 0,
     targetSessions: 30,
-    recentNote: '延世第一册 · 每日 15 分钟句型',
+    recentNote: '延世第一册 · 每日 5 分钟句型',
   },
   {
     id: 'lang-eng',
@@ -368,7 +368,7 @@ const INITIAL_STELES: SixStageStele[] = [
     subtitle: '七门语言累计碑',
     stage: 0,
     stageGoals: [
-      '累计完成 30 个 15 分钟语言切片',
+      '累计完成 30 个语言微启动切片',
       '累计完成 80 个语言切片 · 完成延世韩语第一册',
       '累计完成 150 个语言切片 · 粤语日常无障碍对话',
       '累计完成 250 个语言切片 · 通过 TOPIK I 级考核',
@@ -471,10 +471,10 @@ export function App() {
   const [wishes, setWishes] = useState<HogsmeadeWish[]>([]);
   const [activeSession, setActiveSession] = useState<ActiveTimerSession | null>(null);
 
-  // 扩展 RPG 状态（初始全清零）
+  // 扩展 RPG 状态（v4：主线 5 分钟，每日 1 分钟）
   const [projects, setProjects] = useState<MainProject[]>(() => {
     try {
-      const saved = localStorage.getItem('revelio_projects_v3');
+      const saved = localStorage.getItem('revelio_projects_v4');
       return saved ? JSON.parse(saved) : INITIAL_PROJECTS;
     } catch {
       return INITIAL_PROJECTS;
@@ -482,7 +482,7 @@ export function App() {
   });
   const [languageSteles, setLanguageSteles] = useState<LanguageStele[]>(() => {
     try {
-      const saved = localStorage.getItem('revelio_langs_v3');
+      const saved = localStorage.getItem('revelio_langs_v4');
       return saved ? JSON.parse(saved) : INITIAL_LANGUAGES;
     } catch {
       return INITIAL_LANGUAGES;
@@ -490,10 +490,9 @@ export function App() {
   });
   const [sixSteles, setSixSteles] = useState<SixStageStele[]>(() => {
     try {
-      const saved = localStorage.getItem('revelio_steles_v3');
+      const saved = localStorage.getItem('revelio_steles_v4');
       if (!saved) return INITIAL_STELES;
       const parsed = JSON.parse(saved);
-      // 兼容旧缓存结构，确保每座碑都有完整的 6 阶数组
       return Array.isArray(parsed)
         ? parsed.map((item) => ({
             ...item,
@@ -530,6 +529,7 @@ export function App() {
     title: string;
     pillar: LifePillar;
     reward: number;
+    durationMinutes: number;
     projectId?: string;
     sliceId?: string;
     remainingSec: number;
@@ -543,7 +543,7 @@ export function App() {
   } | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // 中央「魔杖轻点 · 新建」大弹窗状态
+  // 中央「魔杖轻点 · 新建」大弹窗状态（主线默认 5 分钟，每日作业默认 1 分钟）
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [createTab, setCreateTab] = useState<CreateModalTab>('task');
   const [formActionTitle, setFormActionTitle] = useState('');
@@ -551,14 +551,14 @@ export function App() {
     useState<TaskSectionGroup>('daily_homework');
   const [formPillar, setFormPillar] = useState<LifePillar>('wellness');
   const [formDifficulty, setFormDifficulty] = useState<5 | 15 | 30>(5);
-  const [formBlocks, setFormBlocks] = useState<number>(1);
+  const [formMinutes, setFormMinutes] = useState<number>(1);
   const [formNote, setFormNote] = useState('');
   const [formProjectTitle, setFormProjectTitle] = useState('');
   const [formProjectDesc, setFormProjectDesc] = useState('');
   const [formWishTitle, setFormWishTitle] = useState('');
   const [formWishCost, setFormWishCost] = useState(120);
 
-  // 统一编辑任务/切片弹窗状态（含状态回退为未完成 + 修改所有属性）
+  // 统一编辑任务/切片弹窗状态
   const [editingTarget, setEditingTarget] = useState<EditingTarget | null>(null);
 
   // 霍格莫德商店商品编辑弹窗状态
@@ -568,7 +568,7 @@ export function App() {
     costGalleons: number;
   } | null>(null);
 
-  // 成就碑林新建/编辑弹窗状态（支持完全自定义 6 个阶段的目标）
+  // 成就碑林新建/编辑弹窗状态
   const [steleModal, setSteleModal] = useState<{
     mode: 'create' | 'edit';
     id?: string;
@@ -582,15 +582,15 @@ export function App() {
   const autoFinishingRef = useRef(false);
 
   useEffect(() => {
-    localStorage.setItem('revelio_projects_v3', JSON.stringify(projects));
+    localStorage.setItem('revelio_projects_v4', JSON.stringify(projects));
   }, [projects]);
 
   useEffect(() => {
-    localStorage.setItem('revelio_langs_v3', JSON.stringify(languageSteles));
+    localStorage.setItem('revelio_langs_v4', JSON.stringify(languageSteles));
   }, [languageSteles]);
 
   useEffect(() => {
-    localStorage.setItem('revelio_steles_v3', JSON.stringify(sixSteles));
+    localStorage.setItem('revelio_steles_v4', JSON.stringify(sixSteles));
   }, [sixSteles]);
 
   const showToast = useCallback((msg: string) => {
@@ -648,7 +648,7 @@ export function App() {
     return () => clearInterval(timer);
   }, []);
 
-  /** 完成任务写入 IndexedDB */
+  /** 完成任务写入 IndexedDB（每日作业默认 1 分钟 = 60 秒） */
   const completeTaskAndReward = useCallback(
     async (
       task: TaskDefinition,
@@ -656,9 +656,11 @@ export function App() {
     ) => {
       const completedAt = Date.now();
       const startedAt = options?.startedAt ?? completedAt;
-      const actualDurationSec =
-        options?.actualDurationSec ??
-        (task.mode === 'micro_timer' ? task.defaultDurationSec : 900);
+      const defaultSec =
+        task.defaultDurationSec && task.defaultDurationSec !== 900
+          ? task.defaultDurationSec
+          : 60;
+      const actualDurationSec = options?.actualDurationSec ?? defaultSec;
 
       const logId = generateId('log');
       const newLog: ActivityLog = {
@@ -698,7 +700,7 @@ export function App() {
     [reloadAllData, triggerWaxSeal]
   );
 
-  /** 撤销今日任务完成状态（自动删除今日打卡日志、扣回对应加隆与 XP，改回未完成） */
+  /** 撤销今日任务完成状态 */
   const revertTaskTodayCompletion = useCallback(
     async (taskId: string, todayDateStr: string) => {
       const matchingLogs = await db.logs
@@ -742,9 +744,10 @@ export function App() {
     }
   }, [activeSession, nowTs, tasks, completeTaskAndReward]);
 
-  const handleStartTaskFocus = async (task: TaskDefinition) => {
+  /** 启动每日作业 / 支线专注倒计时（未单独定制时默认 1 分钟 = 60 秒） */
+  const handleStartTaskFocus = async (task: TaskDefinition, focusMinutes: number) => {
     if (activeSession) {
-      showToast('已有正在进行的 15 分钟专注切片');
+      showToast('已有正在进行的专注切片');
       return;
     }
     const now = Date.now();
@@ -752,14 +755,14 @@ export function App() {
       id: 'current',
       taskId: task.id,
       startedAt: now,
-      targetDurationSec: task.defaultDurationSec || 900,
+      targetDurationSec: focusMinutes * 60,
       pausedAccumulatedMs: 0,
     });
     setNowTs(now);
     await reloadAllData();
   };
 
-  /** 完成主线项目中的切片（小圆圈直接打卡 & 专注完成共用） */
+  /** 完成主线项目中的切片（默认 5 分钟） */
   const handleCompleteProjectSlice = async (projectId: string, sliceId: string) => {
     const targetProj = projects.find((p) => p.id === projectId);
     const targetSlice = targetProj?.slices.find((s) => s.id === sliceId);
@@ -835,14 +838,14 @@ export function App() {
     await reloadAllData();
   };
 
-  /** 保存统一编辑弹窗的所有改动（修改所有属性 + 状态切换：未完成 / 今日已完成） */
+  /** 保存统一编辑弹窗的所有改动 */
   const handleSaveEditedTask = async (e: FormEvent) => {
     e.preventDefault();
     if (!editingTarget || !editingTarget.title.trim()) return;
 
     const todayStr = toLocalDateKey(Date.now());
     const newReward = 30 + editingTarget.difficulty;
-    const newMinutes = editingTarget.blocks * 15;
+    const newMinutes = Math.max(1, editingTarget.minutes);
 
     if (editingTarget.kind === 'db_task') {
       const existingTask = tasks.find((t) => t.id === editingTarget.id);
@@ -1132,7 +1135,7 @@ export function App() {
     showToast('已重置为御幸 遥 · 一周目初始状态（全部归零）');
   };
 
-  /** 「四分五裂」魔法拆解 */
+  /** 「四分五裂」魔法拆解（切分为新的 5 分钟微启动切片） */
   const handleDiffindoSplit = (projectId: string) => {
     setProjects((prev) =>
       prev.map((p) => {
@@ -1143,24 +1146,24 @@ export function App() {
             id: generateId('sl'),
             title: `${p.title} · 微启动第 ${nextIdx} 步（只做最基础准备）`,
             difficulty: 5,
-            minutes: 15,
+            minutes: 5,
             completed: false,
           },
           {
             id: generateId('sl'),
-            title: `${p.title} · 核心推进第 ${nextIdx + 1} 步（专注 15 分钟）`,
+            title: `${p.title} · 核心推进第 ${nextIdx + 1} 步（专注 5 分钟）`,
             difficulty: 15,
-            minutes: 15,
+            minutes: 5,
             completed: false,
           },
         ];
         return { ...p, slices: [...p.slices, ...added] };
       })
     );
-    showToast('四分五裂！已将大目标切分为新的 15 分钟微启动切片');
+    showToast('四分五裂！已将大目标切分为新的 5 分钟微启动切片');
   };
 
-  /** 手动往主线项目添加切片 */
+  /** 手动往主线项目添加切片（默认 5 分钟） */
   const handleManualAddSlice = (projectId: string) => {
     const text = (newSliceInputByProject[projectId] || '').trim();
     if (!text) {
@@ -1178,7 +1181,7 @@ export function App() {
                   id: generateId('sl'),
                   title: text,
                   difficulty: 15,
-                  minutes: 15,
+                  minutes: 5,
                   completed: false,
                 },
               ],
@@ -1187,10 +1190,10 @@ export function App() {
       )
     );
     setNewSliceInputByProject((prev) => ({ ...prev, [projectId]: '' }));
-    showToast('新切片已加入迷雾队列');
+    showToast('新 5 分钟切片已加入迷雾队列');
   };
 
-  /** 推进六阶成就碑林（自动推进到下一阶目标） */
+  /** 推进六阶成就碑林 */
   const handleAdvanceStele = async (steleId: string) => {
     const target = sixSteles.find((s) => s.id === steleId);
     if (!target || target.stage >= 6) return;
@@ -1243,7 +1246,7 @@ export function App() {
     if (createTab === 'task') {
       if (!formActionTitle.trim()) return;
       const reward = 30 + formDifficulty;
-      const minutes = formBlocks * 15;
+      const minutes = Math.max(1, formMinutes);
 
       if (formSectionGroup === 'main_slice') {
         const targetProj =
@@ -1307,13 +1310,13 @@ export function App() {
         title: formProjectTitle.trim(),
         pillar: formPillar,
         subtitle:
-          formProjectDesc.trim() || '把大目标切成 15 分钟的物理启动动作，一次只显形一片。',
+          formProjectDesc.trim() || '把大目标切成 5 分钟的物理启动动作，一次只显形一片。',
         slices: [
           {
             id: generateId('sl'),
-            title: `${formProjectTitle.trim()} · 第一步微启动（15分钟）`,
+            title: `${formProjectTitle.trim()} · 第一步微启动（5分钟）`,
             difficulty: 5,
-            minutes: 15,
+            minutes: 5,
             completed: false,
           },
         ],
@@ -1324,7 +1327,7 @@ export function App() {
       setShowCreateModal(false);
       setBottomTab('guide');
       setGuideSubTab('projects');
-      showToast('新主线项目已创建');
+      showToast('新主线项目已创建（默认 5 分钟切片）');
       return;
     }
 
@@ -1375,7 +1378,6 @@ export function App() {
     [transactions]
   );
 
-  // 总经验 XP 与等级计算（从 0 开始，每 100 XP 升 1 级）
   const totalXp = useMemo(
     () => logs.reduce((acc, l) => acc + (l.galleonsEarned || 0), 0),
     [logs]
@@ -1383,7 +1385,6 @@ export function App() {
   const wizardLevel = Math.floor(totalXp / 100) + 1;
   const xpInCurrentLevel = totalXp % 100;
 
-  // 今日魔力池与学院杯积分（从 0 开始）
   const todayLogs = useMemo(
     () => logs.filter((l) => l.dateKey === todayKey),
     [logs, todayKey]
@@ -1394,7 +1395,6 @@ export function App() {
   );
   const houseCupPoints = useMemo(() => Math.floor(totalXp / 10), [totalXp]);
 
-  // 火漆印章总数（从 0 开始）
   const waxSealCount = useMemo(() => {
     const steleSeals = sixSteles.reduce((sum, s) => sum + s.stage, 0);
     const weeklySeals = transactions.filter(
@@ -1403,7 +1403,6 @@ export function App() {
     return steleSeals + weeklySeals;
   }, [sixSteles, transactions]);
 
-  // 主线迷雾切片队列：每个项目只显形第一片未完成切片
   const visibleMainSlices = useMemo(() => {
     const list: {
       project: MainProject;
@@ -1423,7 +1422,6 @@ export function App() {
     return list;
   }, [projects]);
 
-  // 按 scrollOrder 排序后的教授每日作业
   const dailyHomeworkTasks = useMemo(
     () =>
       tasks
@@ -1439,7 +1437,6 @@ export function App() {
     [tasks]
   );
 
-  // 五维属性各自等级与进度（初始均为 0 XP / Lv.1）
   const pillarStats = useMemo(() => {
     const result: Record<LifePillar, { xp: number; level: number; ratio: number }> = {
       athletics: { xp: 0, level: 1, ratio: 0.12 },
@@ -1612,7 +1609,7 @@ export function App() {
               </div>
             </section>
 
-            {/* 区块 A：主线迷雾切片（保留左侧小圆圈直接打卡 + 点击本体或 ... 打开统一编辑弹窗） */}
+            {/* 区块 A：主线迷雾切片（默认 5 分钟专注 + 左侧小圆圈直接打卡） */}
             <section className="rounded-2xl border border-slate-800/90 bg-[#131722]/90 p-4">
               <div
                 onClick={() => setCollapseMainSlices(!collapseMainSlices)}
@@ -1624,7 +1621,7 @@ export function App() {
                   </span>
                   <div>
                     <h2 className="text-sm font-semibold text-stone-100">主线迷雾切片</h2>
-                    <p className="text-[11px] text-slate-400">每个项目只显形一片 15 分钟</p>
+                    <p className="text-[11px] text-slate-400">每个项目只显形一片 5 分钟</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 text-xs text-slate-400">
@@ -1642,7 +1639,6 @@ export function App() {
                   {visibleMainSlices.map(({ project, slice, hiddenFogCount }) => {
                     const pCfg = PILLAR_CONFIG[project.pillar];
                     const reward = 30 + slice.difficulty;
-                    const blocks = Math.max(1, Math.round(slice.minutes / 15));
 
                     const openSliceEditor = () =>
                       setEditingTarget({
@@ -1653,7 +1649,7 @@ export function App() {
                         sectionGroup: 'main_slice',
                         pillar: project.pillar,
                         difficulty: slice.difficulty,
-                        blocks,
+                        minutes: slice.minutes,
                         unlockAfterTaskId: '',
                         isCompleted: slice.completed,
                       });
@@ -1662,7 +1658,6 @@ export function App() {
                       <div key={slice.id} className="space-y-2">
                         <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-[#181d2b] px-3.5 py-3">
                           <div className="flex flex-1 items-center gap-3 pr-2">
-                            {/* 保留主线项目的小圆圈直接打卡 */}
                             <button
                               onClick={() =>
                                 handleCompleteProjectSlice(project.id, slice.id)
@@ -1697,6 +1692,7 @@ export function App() {
                                   title: slice.title,
                                   pillar: project.pillar,
                                   reward,
+                                  durationMinutes: slice.minutes,
                                   projectId: project.id,
                                   sliceId: slice.id,
                                   remainingSec: slice.minutes * 60,
@@ -1729,7 +1725,7 @@ export function App() {
               )}
             </section>
 
-            {/* 区块 B：教授的每日作业（支持上下挪动手动调整前后顺序） */}
+            {/* 区块 B：教授的每日作业（默认 1 分钟极简微启动 + 支持手动上下排序） */}
             <section className="rounded-2xl border border-slate-800/90 bg-[#131722]/90 p-4">
               <div
                 onClick={() => setCollapseHomework(!collapseHomework)}
@@ -1741,7 +1737,7 @@ export function App() {
                   </span>
                   <div>
                     <h2 className="text-sm font-semibold text-stone-100">教授的每日作业</h2>
-                    <p className="text-[11px] text-slate-400">做习惯，不追求连续 · 可上下调整顺序</p>
+                    <p className="text-[11px] text-slate-400">1 分钟极简启动 · 不追求连续</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 text-xs text-slate-400">
@@ -1770,10 +1766,11 @@ export function App() {
 
                     const inferredDiff: 5 | 15 | 30 =
                       task.galleonReward >= 55 ? 30 : task.galleonReward >= 40 ? 15 : 5;
-                    const inferredBlocks = Math.max(
-                      1,
-                      Math.round((task.defaultDurationSec || 900) / 900)
-                    );
+                    // 每日作业默认 1 分钟（60秒），若用户手动改过其他分钟数则尊重自定义值
+                    const displayMinutes =
+                      task.defaultDurationSec && task.defaultDurationSec !== 900
+                        ? Math.max(1, Math.round(task.defaultDurationSec / 60))
+                        : 1;
 
                     const openTaskEditor = () =>
                       setEditingTarget({
@@ -1784,7 +1781,7 @@ export function App() {
                           (task.subCategory as TaskSectionGroup) || 'daily_homework',
                         pillar: task.pillar,
                         difficulty: inferredDiff,
-                        blocks: inferredBlocks,
+                        minutes: displayMinutes,
                         unlockAfterTaskId: task.unlockAfterTaskId || '',
                         isCompleted: doneToday,
                       });
@@ -1839,7 +1836,9 @@ export function App() {
                                 if (doneToday) {
                                   openTaskEditor();
                                 } else {
-                                  completeTaskAndReward(task);
+                                  completeTaskAndReward(task, {
+                                    actualDurationSec: displayMinutes * 60,
+                                  });
                                 }
                               }}
                               title={
@@ -1876,7 +1875,7 @@ export function App() {
                                   {pCfg.shortName}
                                 </span>
                                 <span>难度 {inferredDiff}</span>
-                                <span>◎ {inferredBlocks * 15}m</span>
+                                <span>◎ {displayMinutes}m</span>
                                 <span className="text-amber-300/90">
                                   +{task.galleonReward}
                                 </span>
@@ -1891,10 +1890,12 @@ export function App() {
 
                           <div className="flex shrink-0 items-center gap-1.5">
                             <button
-                              onClick={() => handleStartTaskFocus(task)}
+                              onClick={() =>
+                                handleStartTaskFocus(task, displayMinutes)
+                              }
                               className="rounded-full border border-sky-500/40 bg-sky-950/50 px-2.5 py-1 text-xs font-medium text-sky-300 transition hover:bg-sky-900/70"
                             >
-                              专注 {inferredBlocks * 15}m
+                              专注 {displayMinutes}m
                             </button>
                             <button
                               onClick={openTaskEditor}
@@ -1912,7 +1913,7 @@ export function App() {
               )}
             </section>
 
-            {/* 区块 C：城堡奇遇支线 */}
+            {/* 区块 C：城堡奇遇支线（默认 1 分钟极简微启动） */}
             <section className="rounded-2xl border border-slate-800/90 bg-[#131722]/90 p-4">
               <div
                 onClick={() => setCollapseSideQuests(!collapseSideQuests)}
@@ -1924,7 +1925,7 @@ export function App() {
                   </span>
                   <div>
                     <h2 className="text-sm font-semibold text-stone-100">城堡奇遇支线</h2>
-                    <p className="text-[11px] text-slate-400">一次性琐事，顺手就清</p>
+                    <p className="text-[11px] text-slate-400">一次性琐事，1 分钟顺手就清</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 text-xs text-slate-400">
@@ -1947,6 +1948,11 @@ export function App() {
                     sideQuestTasks.map((sq) => {
                       const pCfg = PILLAR_CONFIG[sq.pillar];
                       const doneToday = todayLogs.some((l) => l.taskId === sq.id);
+                      const sqMinutes =
+                        sq.defaultDurationSec && sq.defaultDurationSec !== 900
+                          ? Math.max(1, Math.round(sq.defaultDurationSec / 60))
+                          : 1;
+
                       const openSqEditor = () =>
                         setEditingTarget({
                           kind: 'db_task',
@@ -1955,10 +1961,7 @@ export function App() {
                           sectionGroup: 'side_quest',
                           pillar: sq.pillar,
                           difficulty: 5,
-                          blocks: Math.max(
-                            1,
-                            Math.round((sq.defaultDurationSec || 900) / 900)
-                          ),
+                          minutes: sqMinutes,
                           unlockAfterTaskId: sq.unlockAfterTaskId || '',
                           isCompleted: doneToday,
                         });
@@ -1974,7 +1977,9 @@ export function App() {
                                 if (doneToday) {
                                   openSqEditor();
                                 } else {
-                                  completeTaskAndReward(sq);
+                                  completeTaskAndReward(sq, {
+                                    actualDurationSec: sqMinutes * 60,
+                                  });
                                 }
                               }}
                               className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition ${
@@ -2001,17 +2006,17 @@ export function App() {
                                 >
                                   {pCfg.shortName}
                                 </span>
-                                <span>◎ 15m</span>
+                                <span>◎ {sqMinutes}m</span>
                                 <span className="text-amber-300/90">+{sq.galleonReward}</span>
                               </div>
                             </div>
                           </div>
                           <div className="flex items-center gap-2">
                             <button
-                              onClick={() => handleStartTaskFocus(sq)}
+                              onClick={() => handleStartTaskFocus(sq, sqMinutes)}
                               className="rounded-full border border-sky-500/40 bg-sky-950/50 px-3 py-1 text-xs font-medium text-sky-300"
                             >
-                              专注 15m
+                              专注 {sqMinutes}m
                             </button>
                             <button
                               onClick={openSqEditor}
@@ -2041,7 +2046,7 @@ export function App() {
                 主线项目与拆解
               </h1>
               <p className="mt-1 text-xs text-slate-400">
-                把大目标切成 15 分钟的物理启动动作，点击任意切片可编辑所有属性或改回未完成。
+                把大目标切成 5 分钟的物理启动动作，点击任意切片可编辑所有属性或改回未完成。
               </p>
             </div>
 
@@ -2136,7 +2141,7 @@ export function App() {
                               sectionGroup: 'main_slice',
                               pillar: proj.pillar,
                               difficulty: sl.difficulty,
-                              blocks: Math.max(1, Math.round(sl.minutes / 15)),
+                              minutes: sl.minutes,
                               unlockAfterTaskId: '',
                               isCompleted: sl.completed,
                             });
@@ -2222,7 +2227,7 @@ export function App() {
 
                         <input
                           type="text"
-                          placeholder="输入下一步 15 分钟微动作..."
+                          placeholder="输入下一步 5 分钟微动作..."
                           value={newSliceInputByProject[proj.id] || ''}
                           onChange={(e) =>
                             setNewSliceInputByProject((prev) => ({
@@ -2290,9 +2295,9 @@ export function App() {
                               taskId: item.id,
                               pillar: 'languages',
                               dateKey: toLocalDateKey(now),
-                              startedAt: now - 900000,
+                              startedAt: now - 300000,
                               completedAt: now,
-                              actualDurationSec: 900,
+                              actualDurationSec: 300,
                               galleonsEarned: 35,
                               sealTriggered: true,
                             });
@@ -2301,15 +2306,15 @@ export function App() {
                               type: 'earn_task',
                               amount: 35,
                               referenceId: item.id,
-                              description: `七语石碑 · ${item.lang} 15分钟`,
+                              description: `七语石碑 · ${item.lang} 5分钟`,
                               timestamp: now,
                             });
                             await reloadAllData();
-                            triggerWaxSeal(`${item.lang} · 15m`, 35, 35);
+                            triggerWaxSeal(`${item.lang} · 5m`, 35, 35);
                           }}
                           className="rounded-full border border-sky-500/40 bg-sky-950/60 px-3 py-1 text-xs text-sky-300 hover:bg-sky-900"
                         >
-                          +15m 打卡
+                          +5m 打卡
                         </button>
                       </div>
 
@@ -2320,7 +2325,7 @@ export function App() {
                         />
                       </div>
                       <div className="mt-1.5 flex justify-between text-[11px] text-slate-400">
-                        <span>累计 {item.sessionsCompleted} 个 15 分钟切片</span>
+                        <span>累计 {item.sessionsCompleted} 个 5 分钟切片</span>
                         <span>目标 {item.targetSessions} 切片</span>
                       </div>
                     </div>
@@ -2470,7 +2475,7 @@ export function App() {
                         </h4>
                         <p className="mt-1 text-xs leading-relaxed text-slate-400">
                           {selectedOwlMail
-                            ? '斯普劳特院长 · 亲爱的御幸 遥：欢迎来到赫奇帕奇！分院帽看中了你脚踏实地、持续耕耘的韧性——无论是把复杂的模型拆成第一行假设，还是在每一次 15 分钟微启动里积累力量。不必追求虚幻的连胜数字，只要推开那扇门，整座城堡都会为你亮起灯火。'
+                            ? '斯普劳特院长 · 亲爱的御幸 遥：欢迎来到赫奇帕奇！分院帽看中了你脚踏实地、持续耕耘的韧性——无论是把复杂的模型拆成 5 分钟启动切片，还是用 1 分钟推开每日习惯的门。不必追求虚幻的连胜数字，只要开始，整座城堡都会为你亮起灯火。'
                             : '斯普劳特院长 · 亲爱的御幸 遥：欢迎来到赫奇帕奇！分院帽看中了你脚踏实地...（点击展开信件）'}
                         </p>
                       </div>
@@ -2548,7 +2553,6 @@ export function App() {
               </div>
             )}
 
-            {/* 霍格莫德商店（支持编辑名称/加隆数量 + 删除商品） */}
             {castleSubTab === 'hogsmeade' && (
               <div className="space-y-4">
                 <div className="flex items-center justify-between rounded-2xl border border-amber-500/30 bg-[#131722] p-4">
@@ -2776,7 +2780,7 @@ export function App() {
               </div>
             </section>
 
-            {/* 成就碑林（支持动态展示当前阶下一段目标 + 自定义新建/编辑 6 阶） */}
+            {/* 成就碑林 */}
             <section className="space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-stone-100">成就碑林</h3>
@@ -2940,6 +2944,8 @@ export function App() {
             <button
               onClick={() => {
                 setCreateTab('task');
+                setFormSectionGroup('daily_homework');
+                setFormMinutes(1);
                 setShowCreateModal(true);
               }}
               className="-mt-7 flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-b from-[#f7dc88] to-[#b58328] text-slate-950 shadow-[0_0_25px_rgba(234,179,8,0.45)] ring-4 ring-[#0c0f16] transition hover:scale-105 active:scale-95"
@@ -2982,7 +2988,7 @@ export function App() {
       </nav>
 
       {/* =====================================================================
-          弹窗 1：魔杖轻点 · 新建底部抽屉（任务 / 项目 / 心愿）
+          弹窗 1：魔杖轻点 · 新建底部抽屉（主线默认 5 分钟，每日作业默认 1 分钟）
          ===================================================================== */}
       <AnimatePresence>
         {showCreateModal && (
@@ -3062,7 +3068,11 @@ export function App() {
                         <button
                           key={sec.key}
                           type="button"
-                          onClick={() => setFormSectionGroup(sec.key)}
+                          onClick={() => {
+                            setFormSectionGroup(sec.key);
+                            // 切换类型时自动匹配对应的极致启动时长：主线 5 分钟，每日/支线 1 分钟
+                            setFormMinutes(sec.key === 'main_slice' ? 5 : 1);
+                          }}
                           className={`rounded-full border py-2 text-xs transition ${
                             formSectionGroup === sec.key
                               ? 'border-amber-500/70 bg-amber-950/30 text-amber-300'
@@ -3119,20 +3129,20 @@ export function App() {
 
                     <div>
                       <label className="mb-1.5 block text-slate-400">
-                        专注区块（15 分钟）
+                        微启动专注时长（分钟）
                       </label>
                       <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-[#171c29] px-3 py-1.5">
                         <button
                           type="button"
-                          onClick={() => setFormBlocks((b) => Math.max(1, b - 1))}
+                          onClick={() => setFormMinutes((m) => Math.max(1, m - 1))}
                           className="h-6 w-6 rounded bg-slate-800 text-stone-300"
                         >
                           -
                         </button>
-                        <span className="font-mono text-stone-100">{formBlocks}</span>
+                        <span className="font-mono text-stone-100">{formMinutes} 分钟</span>
                         <button
                           type="button"
-                          onClick={() => setFormBlocks((b) => Math.min(8, b + 1))}
+                          onClick={() => setFormMinutes((m) => Math.min(60, m + 1))}
                           className="h-6 w-6 rounded bg-slate-800 text-stone-300"
                         >
                           +
@@ -3185,7 +3195,7 @@ export function App() {
                     <label className="mb-1.5 block text-slate-400">一句话启动宣言</label>
                     <input
                       type="text"
-                      placeholder="把大目标拆成今天就能开始的 15 分钟"
+                      placeholder="把大目标拆成今天就能开始的 5 分钟"
                       value={formProjectDesc}
                       onChange={(e) => setFormProjectDesc(e.target.value)}
                       className="w-full rounded-xl border border-slate-800 bg-[#171c29] px-3.5 py-2.5 text-stone-100"
@@ -3334,7 +3344,13 @@ export function App() {
                         type="button"
                         onClick={() =>
                           setEditingTarget((prev) =>
-                            prev ? { ...prev, sectionGroup: sec.key } : null
+                            prev
+                              ? {
+                                  ...prev,
+                                  sectionGroup: sec.key,
+                                  minutes: sec.key === 'main_slice' ? 5 : 1,
+                                }
+                              : null
                           )
                         }
                         className={`rounded-full border py-2 text-xs transition ${
@@ -3405,14 +3421,14 @@ export function App() {
 
                   <div>
                     <label className="mb-1.5 block text-slate-400">
-                      专注时长（{editingTarget.blocks * 15} 分钟）
+                      专注时长（{editingTarget.minutes} 分钟）
                     </label>
                     <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-[#171c29] px-3 py-1.5">
                       <button
                         type="button"
                         onClick={() =>
                           setEditingTarget((prev) =>
-                            prev ? { ...prev, blocks: Math.max(1, prev.blocks - 1) } : null
+                            prev ? { ...prev, minutes: Math.max(1, prev.minutes - 1) } : null
                           )
                         }
                         className="h-6 w-6 rounded bg-slate-800 text-stone-300"
@@ -3420,13 +3436,15 @@ export function App() {
                         -
                       </button>
                       <span className="font-mono text-stone-100">
-                        {editingTarget.blocks} × 15m
+                        {editingTarget.minutes} 分钟
                       </span>
                       <button
                         type="button"
                         onClick={() =>
                           setEditingTarget((prev) =>
-                            prev ? { ...prev, blocks: Math.min(8, prev.blocks + 1) } : null
+                            prev
+                              ? { ...prev, minutes: Math.min(60, prev.minutes + 1) }
+                              : null
                           )
                         }
                         className="h-6 w-6 rounded bg-slate-800 text-stone-300"
@@ -3488,7 +3506,7 @@ export function App() {
       </AnimatePresence>
 
       {/* =====================================================================
-          弹窗 3：霍格莫德商店商品编辑弹窗（修改名称 / 所需加隆 / 删除）
+          弹窗 3：霍格莫德商店商品编辑弹窗
          ===================================================================== */}
       <AnimatePresence>
         {editingWish && (
@@ -3573,7 +3591,7 @@ export function App() {
       </AnimatePresence>
 
       {/* =====================================================================
-          弹窗 4：自定义六阶成就石碑弹窗（支持自定义 1~6 阶每一阶目标）
+          弹窗 4：自定义六阶成就石碑弹窗
          ===================================================================== */}
       <AnimatePresence>
         {steleModal && (
@@ -3708,7 +3726,7 @@ export function App() {
       </AnimatePresence>
 
       {/* =====================================================================
-          弹窗 5：15 分钟专注结界倒计时浮层
+          弹窗 5：微启动专注结界倒计时浮层（主线 5 分钟 / 每日 1 分钟）
          ===================================================================== */}
       <AnimatePresence>
         {((activeSession && activeTimerTask && timerDisplay) || activeSliceOverlay) && (
@@ -3721,7 +3739,9 @@ export function App() {
             <div className="w-full max-w-md rounded-3xl border border-amber-500/40 bg-[#131722] p-6 text-center shadow-2xl">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-950/40 px-3 py-1 text-xs text-amber-300">
                 <Timer className="h-3.5 w-3.5" />
-                15 分钟微启动结界
+                {activeSliceOverlay
+                  ? `${activeSliceOverlay.durationMinutes} 分钟微启动结界`
+                  : `${Math.max(1, Math.round((activeSession?.targetDurationSec ?? 60) / 60))} 分钟极简微启动`}
               </span>
 
               <h3 className="mt-4 font-serif text-lg font-semibold text-stone-100">
@@ -3734,7 +3754,7 @@ export function App() {
                 {formatClock(
                   activeSliceOverlay
                     ? activeSliceOverlay.remainingSec
-                    : timerDisplay?.remainingSec ?? 900
+                    : timerDisplay?.remainingSec ?? 60
                 )}
               </div>
 
@@ -3795,7 +3815,9 @@ export function App() {
                       return;
                     }
                     if (activeTimerTask) {
-                      await completeTaskAndReward(activeTimerTask);
+                      await completeTaskAndReward(activeTimerTask, {
+                        actualDurationSec: activeSession?.targetDurationSec ?? 60,
+                      });
                     }
                   }}
                   className="flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#f3d078] to-[#b88930] px-5 py-2 text-xs font-bold text-slate-950"
